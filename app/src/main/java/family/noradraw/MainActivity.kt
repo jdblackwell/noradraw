@@ -12,6 +12,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -26,16 +28,21 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private val plum = Color(0xff41314e)
 private val paper = Color(0xfffffaf2)
 private val grape = Color(0xff674989)
-private val themes = linkedMapOf("dragons" to "Dragons", "heroes" to "Pop heroes", "animals" to "Animals", "holidays" to "Holidays", "family" to "Family")
-private val palette = listOf("Berry" to 0xffdb507f,"Peach" to 0xfff4ac89,"Sun" to 0xffffcc47,"Leaf" to 0xff60aa73,"Lagoon" to 0xff39b5ad,"Sky" to 0xff62b2ef,"Blue" to 0xff4b68bb,"Violet" to 0xff9165cc,"Cocoa" to 0xff976548,"Ink" to 0xff3b3141,"Cream" to 0xffffe3ba,"Silver" to 0xffaeb8cb)
+private val themes = linkedMapOf("dragons" to "Dragons", "heroes" to "Pop heroes", "animals" to "Animals", "holidays" to "Holidays", "family" to "Family",
+    "space" to "Space", "ocean" to "Ocean", "fantasy" to "Fantasy")
+private const val quickColorCount = 12
+
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -51,19 +58,22 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Studio(book: Book) {
     var revision by remember { mutableIntStateOf(0) }
     val pages = remember(revision) { book.pages() }
     val drawings = remember(revision) { book.drawings(pages) }
     var active by rememberSaveable { mutableStateOf<String?>(null) }
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    var browsing by rememberSaveable { mutableStateOf(false) }
     var importing by rememberSaveable { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) importing = uri.toString()
     }
-    fun gallery() { active = null; importing = null; revision++ }
-    BackHandler(active != null || importing != null) { gallery() }
+    fun gallery() { active = null; importing = null; browsing = false; revision++ }
+    BackHandler(active != null || importing != null || browsing) { gallery() }
     val id = active
     val page = pages.firstOrNull { it.id == id?.substringBefore("_") }
     when {
@@ -75,7 +85,20 @@ private fun Studio(book: Book) {
             })
         }
         id != null && page != null -> key(id) { Editor(book,Drawing(id,page),{ gallery() },{ error = it }) }
-        else -> Gallery(book,pages,drawings,{ active = it.id },{ picker.launch(arrayOf("image/png","image/jpeg")) })
+        browsing -> CatalogBrowser(book,pages,{ gallery() }) { p ->
+            revision++
+            browsing = false
+            active = book.newDrawing(p).id
+        }
+        else -> Gallery(book,pages,drawings,{ active = it.id },{ choosing = true })
+    }
+    if (choosing) ModalBottomSheet(onDismissRequest={ choosing=false },containerColor=paper) {
+        Column(Modifier.fillMaxWidth().padding(20.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            Heading("Add a page")
+            Button(onClick={ choosing=false; browsing=true },modifier=Modifier.fillMaxWidth()) { Text("Browse free pages") }
+            OutlinedButton(onClick={ choosing=false; picker.launch(arrayOf("image/png","image/jpeg")) },
+                modifier=Modifier.fillMaxWidth()) { Text("Import a photo or file") }
+        }
     }
     error?.let { AlertDialog(onDismissRequest={ error=null },title={ Text("Picture could not be saved") },text={ Text(it) },confirmButton={ TextButton(onClick={error=null}) { Text("Okay") } }) }
 }
@@ -94,9 +117,8 @@ private fun Gallery(book: Book,pages: List<Page>,drawings: List<Drawing>,open: (
         if (drawings.isNotEmpty()) {
             item(span={GridItemSpan(maxLineSpan)}) { Heading("Continue coloring") }
             item(span={GridItemSpan(maxLineSpan)}) {
-                Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                    for (d in drawings.take(1)) Tile(book,d.page,d,Modifier.width(174.dp)) { open(d) }
-                    if (drawings.size>1) TextButton(onClick={filter="saved"}) { Text("All my pictures") }
+                LazyRow(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                    items(drawings,key={it.id}) { d -> Tile(book,d.page,d,Modifier.width(174.dp)) { open(d) } }
                 }
             }
         }
@@ -105,7 +127,11 @@ private fun Gallery(book: Book,pages: List<Page>,drawings: List<Drawing>,open: (
                 Heading("My coloring book")
                 Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                     val filters = linkedMapOf("all" to "All pages").apply {
-                        putAll(themes.filterKeys { theme -> pages.any { it.theme==theme } })
+                        for (theme in pages.map { it.theme }.distinct()) {
+                            val title = themes[theme] ?: theme.split('-', '_', ' ').filter { it.isNotEmpty() }
+                                .joinToString(" ") { word -> word.replaceFirstChar { it.titlecase() } }
+                            put(theme,title)
+                        }
                         if (drawings.isNotEmpty()) put("saved","My pictures")
                     }
                     for ((id,title) in filters) FilterChip(selected=filter==id,onClick={filter=id},label={Text(title)})
@@ -114,6 +140,90 @@ private fun Gallery(book: Book,pages: List<Page>,drawings: List<Drawing>,open: (
         }
         if (filter=="saved") items(drawings,key={it.id}) { d -> Tile(book,d.page,d) { open(d) } }
         else items(filtered,key={it.id}) { p -> Tile(book,p,null) { open(book.newDrawing(p)) } }
+    }
+}
+
+@Composable
+private fun CatalogBrowser(book: Book,pages: List<Page>,back: ()->Unit,open: (Page)->Unit) {
+    var attempt by remember { mutableIntStateOf(0) }
+    var catalog by remember { mutableStateOf<CatalogData?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    var filter by rememberSaveable { mutableStateOf<String?>(null) }
+    var downloading by remember { mutableStateOf<String?>(null) }
+    var pageError by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val installed = remember(pages) { pages.associateBy { it.id } }
+    LaunchedEffect(attempt) {
+        failed = false
+        try { catalog = fetchCatalog() }
+        catch (e: CancellationException) { throw e }
+        catch (e: Exception) { failed = true }
+    }
+    Column(Modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            TextButton(onClick=back) { Text("‹ Book") }
+            Heading("Free coloring pages")
+        }
+        val data = catalog
+        if (data == null) {
+            if (failed) {
+                Text("Couldn't load the catalog. Check your internet connection and try again.")
+                Button(onClick={ attempt++ }) { Text("Try again") }
+            } else CircularProgressIndicator()
+            return@Column
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            FilterChip(selected=filter==null,onClick={filter=null},label={Text("All")})
+            for (theme in data.themes) FilterChip(selected=filter==theme.id,onClick={filter=theme.id},label={Text(theme.title)})
+        }
+        pageError?.let { Text(it,color=MaterialTheme.colorScheme.error) }
+        val visible = data.pages.filter { filter==null || it.theme==filter }
+        if (visible.isEmpty()) Text("No pages here yet.")
+        LazyVerticalGrid(GridCells.Fixed(2),horizontalArrangement=Arrangement.spacedBy(12.dp),
+            verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            items(visible,key={it.id}) { entry ->
+                val local = installed[book.catalogPageId(entry.id)]
+                CatalogCard(entry,local!=null,downloading==entry.id,downloading==null) {
+                    if (local!=null) open(local) else if (downloading==null) {
+                        downloading = entry.id
+                        pageError = null
+                        scope.launch {
+                            try {
+                                val bitmap = downloadCatalogBitmap(entry.imageUrl)
+                                val page = withContext(Dispatchers.IO) {
+                                    book.addCatalogPage(entry.id,entry.title,entry.theme,entry.level,bitmap)
+                                }
+                                open(page)
+                            } catch (e: CancellationException) { throw e }
+                            catch (e: Exception) { pageError = "Couldn't add " + entry.title + ". Tap the page to try again." }
+                            finally { downloading = null }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CatalogCard(entry: CatalogEntry,added: Boolean,loading: Boolean,enabled: Boolean,choose: ()->Unit) {
+    val thumb by produceState<Bitmap?>(null,entry.thumbUrl) {
+        try { value = downloadCatalogBitmap(entry.thumbUrl,thumbnail=true) }
+        catch (e: CancellationException) { throw e }
+        catch (e: Exception) { value = null }
+    }
+    Column(Modifier.clip(RoundedCornerShape(18.dp)).background(Color.White).clickable(enabled=enabled,onClick=choose)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Color(0xfff3eee6)),contentAlignment=Alignment.Center) {
+            thumb?.let { Image(it.asImageBitmap(),null,Modifier.fillMaxSize(),contentScale=ContentScale.Fit) }
+            if (loading) CircularProgressIndicator()
+            if (added) Surface(Modifier.align(Alignment.TopEnd).padding(6.dp),shape=RoundedCornerShape(8.dp),color=paper) {
+                Text("Added",Modifier.padding(horizontal=8.dp,vertical=3.dp),color=grape)
+            }
+        }
+        Column(Modifier.padding(12.dp)) {
+            Text(entry.title,fontWeight=FontWeight.Bold,color=plum)
+            Text(levels.getOrNull(entry.level) ?: "Coloring page",color=grape,fontSize=13.sp)
+        }
     }
 }
 
@@ -138,7 +248,7 @@ private fun Tile(book: Book,p: Page,d: Drawing?,modifier: Modifier=Modifier,onCl
             thumbnail?.let { Image(it.asImageBitmap(),null,Modifier.fillMaxSize(),contentScale=ContentScale.Fit) }
         }
         Column(Modifier.padding(12.dp)) {
-            Text(p.title,fontWeight=FontWeight.Bold,color=plum)
+            Text(p.title,fontWeight=FontWeight.Bold,color=plum,maxLines=1,overflow=TextOverflow.Ellipsis)
             Text(if (d!=null) "My picture" else levels.getOrNull(p.level) ?: "Family page",color=grape,fontSize=13.sp)
         }
     }
@@ -155,6 +265,13 @@ private fun Editor(book: Book,d: Drawing,back: ()->Unit,onError: (String)->Unit)
     }
     var tool by rememberSaveable { mutableStateOf(Tool.Fill) }
     var color by rememberSaveable { mutableIntStateOf(0) }
+    var showCrayons by rememberSaveable { mutableStateOf(false) }
+    fun pickColor(index: Int) {
+        color = index
+        if (tool == Tool.Erase) tool = Tool.Brush
+        showCrayons = false
+    }
+    if (showCrayons) CrayonBox(color,::pickColor) { showCrayons = false }
     var size by rememberSaveable { mutableIntStateOf(1) }
     var canUndo by remember { mutableStateOf(false) }
     var canRedo by remember { mutableStateOf(false) }
@@ -181,7 +298,7 @@ private fun Editor(book: Book,d: Drawing,back: ()->Unit,onError: (String)->Unit)
             val controls: @Composable ()->Unit = {
                 Column(Modifier.then(if (wide) Modifier.width(230.dp).fillMaxHeight().verticalScroll(rememberScrollState()) else Modifier.fillMaxWidth()).padding(4.dp)) {
                     Row(Modifier.horizontalScroll(rememberScrollState()),verticalAlignment=Alignment.CenterVertically) {
-                        for ((mode,label) in listOf(Tool.Fill to "▧ Fill", Tool.Brush to "✎ Brush", Tool.Erase to "◇ Erase")) {
+                        for ((mode,label) in listOf(Tool.Fill to "▧ Fill", Tool.Brush to "✎ Brush", Tool.PaintOver to "✦ Paint over", Tool.Erase to "◇ Erase")) {
                             FilterChip(selected=tool==mode,onClick={tool=mode},label={Text(label)})
                             Spacer(Modifier.width(4.dp))
                         }
@@ -191,15 +308,7 @@ private fun Editor(book: Book,d: Drawing,back: ()->Unit,onError: (String)->Unit)
                             FilterChip(selected=size==i,onClick={size=i},label={Text(name)})
                         }
                     }
-                    val swatch: @Composable (Int)->Unit = { i ->
-                        val (name,value) = palette[i]
-                        Box(Modifier.size(46.dp).clickable { color=i; if(tool==Tool.Erase) tool=Tool.Brush }
-                            .semantics { contentDescription=name; selected=color==i }.padding(5.dp)
-                            .border(if(color==i) 3.dp else 1.dp,if(color==i) plum else Color.LightGray,RoundedCornerShape(12.dp))
-                            .padding(4.dp).background(Color(value),RoundedCornerShape(8.dp)))
-                    }
-                    if (wide) palette.indices.chunked(4).forEach { chunk -> Row { chunk.forEach { swatch(it) } } }
-                    else Row(Modifier.horizontalScroll(rememberScrollState())) { palette.indices.forEach { swatch(it) } }
+                    QuickTray(color,wide,::pickColor) { showCrayons = true }
                     Row {
                         TextButton(enabled=canUndo,onClick={ if(s.undo()) save(s) }) { Text("↶ Undo") }
                         TextButton(enabled=canRedo,onClick={ if(s.redo()) save(s) }) { Text("↷ Redo") }
@@ -208,7 +317,7 @@ private fun Editor(book: Book,d: Drawing,back: ()->Unit,onError: (String)->Unit)
             }
             val canvas: @Composable (Modifier)->Unit = { modifier ->
                 AndroidView(factory={ PaperView(it,s).also { view -> paperView=view } },modifier=modifier.clip(RoundedCornerShape(14.dp)),update={
-                    it.tool=tool; it.pigment=Color(palette[color].second).toArgb()
+                    it.tool=tool; it.pigment=Color(crayonPalette[color].argb).toArgb()
                     it.radius=listOf(.007f,.018f,.04f)[size]*minOf(s.w,s.h)
                     it.finished={save(s)}
 
@@ -216,6 +325,64 @@ private fun Editor(book: Book,d: Drawing,back: ()->Unit,onError: (String)->Unit)
             }
             if (wide) Row { canvas(Modifier.weight(1f).fillMaxHeight()); controls() }
             else Column { canvas(Modifier.weight(1f).fillMaxWidth()); controls() }
+        }
+    }
+}
+
+@Composable
+private fun CrayonSwatch(index: Int, active: Int, pick: (Int)->Unit) {
+    val crayon = crayonPalette[index]
+    val isSelected = index == active
+    val shape = RoundedCornerShape(12.dp)
+    Box(Modifier.size(48.dp).clip(shape).clickable(role=Role.Button) { pick(index) }
+        .semantics { contentDescription=crayon.name; selected=isSelected }
+        .padding(4.dp).background(Color(crayon.argb),shape)
+        .border(if (isSelected) 3.dp else 1.dp,if (isSelected) plum else plum.copy(alpha=.35f),shape))
+}
+
+@Composable
+private fun QuickTray(color: Int, wide: Boolean, pick: (Int)->Unit, open: ()->Unit) {
+    val quick = 0 until quickColorCount
+    val more: @Composable ()->Unit = {
+        OutlinedButton(onClick=open,modifier=Modifier.heightIn(min=48.dp)
+            .semantics { contentDescription="More colors" }) { Text(if (wide) "More colors" else "More") }
+    }
+    if (wide) {
+        val tray = if (color >= quickColorCount) listOf(color) + quick else quick.toList()
+        tray.chunked(4).forEach { row -> Row { row.forEach { CrayonSwatch(it,color,pick) } } }
+        more()
+    } else Row(verticalAlignment=Alignment.CenterVertically) {
+        if (color >= quickColorCount) CrayonSwatch(color,color,pick)
+        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
+            quick.forEach { CrayonSwatch(it,color,pick) }
+        }
+        more()
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CrayonBox(color: Int, pick: (Int)->Unit, close: ()->Unit) {
+    val groups = remember { crayonPalette.indices.groupBy { crayonPalette[it].group } }
+    val active = crayonPalette[color]
+    ModalBottomSheet(onDismissRequest=close,containerColor=paper,
+        sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal=20.dp)) {
+            Heading("Crayon box")
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                val dot = RoundedCornerShape(50)
+                Box(Modifier.size(18.dp).background(Color(active.argb),dot).border(1.dp,plum.copy(alpha=.35f),dot))
+                Text(active.name,color=plum)
+            }
+            LazyVerticalGrid(GridCells.Adaptive(52.dp),contentPadding=PaddingValues(bottom=16.dp)) {
+                groups.forEach { (name,indices) ->
+                    item(span={ GridItemSpan(maxLineSpan) }) {
+                        Text(name,Modifier.padding(top=12.dp,bottom=4.dp).semantics { heading() },
+                            fontWeight=FontWeight.Bold,color=plum)
+                    }
+                    items(indices,key={ it }) { index -> CrayonSwatch(index,color,pick) }
+                }
+            }
         }
     }
 }

@@ -38,6 +38,7 @@ class Sheet(val line: Bitmap, saved: Bitmap? = null) {
     private val past = ArrayDeque<IntArray>()
     private val future = ArrayDeque<IntArray>()
     private var before: IntArray? = null
+    private var freeStroke = false
     private var region = 0
     private var altered = false
     val canUndo get() = past.isNotEmpty()
@@ -51,10 +52,11 @@ class Sheet(val line: Bitmap, saved: Bitmap? = null) {
         refresh()
     }
     private fun refresh() = layer.setPixels(colors,0,w,0,0,w,h)
-    fun start(x: Float,y: Float): Boolean {
+    fun start(x: Float,y: Float,free: Boolean = false): Boolean {
         if (x < 0 || x >= w || y < 0 || y >= h) return false
         region = regions.labels[y.toInt()*w+x.toInt()]
-        if (region == 0) return false
+        if (!free && region == 0) return false
+        freeStroke = free
         before = colors.copyOf()
         altered = false
         return true
@@ -79,7 +81,7 @@ class Sheet(val line: Bitmap, saved: Bitmap? = null) {
         val len = dx*dx+dy*dy
         for (y in top..bottom) for (x in left..right) {
             val i = y*w+x
-            if (regions.labels[i] != region || colors[i] == color) continue
+            if (colors[i] == color || (!freeStroke && regions.labels[i] != region)) continue
             val px = x+.5f-ax
             val py = y+.5f-ay
             val t = if (len == 0f) 0f else ((px*dx+py*dy)/len).coerceIn(0f,1f)
@@ -91,11 +93,13 @@ class Sheet(val line: Bitmap, saved: Bitmap? = null) {
         layer.setPixels(colors,top*w+left,w,left,top,right-left+1,bottom-top+1)
     }
     fun cancel() {
+        freeStroke = false
         before?.let { it.copyInto(colors); refresh() }
         before = null
         altered = false
     }
     fun commit(): Boolean {
+        freeStroke = false
         val old = before ?: return false
         before = null
         if (!altered) return false

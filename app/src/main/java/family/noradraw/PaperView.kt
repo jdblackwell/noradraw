@@ -6,7 +6,7 @@ import android.view.MotionEvent
 import android.view.View
 import kotlin.math.*
 
-enum class Tool { Fill, Brush, Erase }
+enum class Tool { Fill, Brush, PaintOver, Erase }
 
 class PaperView(context: Context, val sheet: Sheet) : View(context) {
     var tool = Tool.Fill
@@ -50,7 +50,7 @@ class PaperView(context: Context, val sheet: Sheet) : View(context) {
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
                 navigating = false
-                painting = sheet.start(x,y)
+                painting = sheet.start(x,y,free = tool == Tool.PaintOver)
                 lastX = x; lastY = y
                 if (painting && tool != Tool.Fill) dab(x,y)
             }

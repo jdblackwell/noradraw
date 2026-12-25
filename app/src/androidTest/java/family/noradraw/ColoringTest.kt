@@ -24,10 +24,12 @@ class ColoringTest {
         s.fill(Color.RED)
         assertTrue(s.commit())
         assertEquals(Color.WHITE,s.layer.getPixel(21,2))
-        assertTrue(s.start(3f,4f))
+        assertFalse(s.start(20f,4f,free = false))
+        assertTrue(s.start(3f,4f,free = false))
         s.stroke(3f,4f,37f,4f,4f,Color.BLUE)
         assertTrue(s.commit())
         assertEquals(Color.BLUE,s.layer.getPixel(19,4))
+        assertEquals(Color.WHITE,s.layer.getPixel(20,4))
         assertEquals(Color.WHITE,s.layer.getPixel(22,4))
         s.undo()
         assertEquals(Color.RED,s.layer.getPixel(19,4))
@@ -35,28 +37,94 @@ class ColoringTest {
         assertEquals(Color.BLUE,s.layer.getPixel(19,4))
     }
 
-    @Test fun secondFingerCancelsBrush() {
+    @Test fun paintOverCrossesInkAndCanStartOnIt() {
+        val s = Sheet(dividedPage())
+        for (startX in listOf(10f,20f)) {
+            assertTrue(s.start(startX,10f,free = true))
+            s.stroke(startX,10f,30f,10f,3f,Color.BLUE)
+            assertTrue(s.commit())
+            for (x in 19..21) assertEquals(Color.BLUE,s.layer.getPixel(x,10))
+            assertTrue(s.undo())
+            for (x in 19..21) assertEquals(Color.WHITE,s.layer.getPixel(x,10))
+            assertTrue(s.redo())
+            for (x in 19..21) assertEquals(Color.BLUE,s.layer.getPixel(x,10))
+            assertTrue(s.undo())
+        }
+    }
+
+    @Test fun secondFingerCancelsBrush() = checkPinchCancellation(Tool.Brush,5f)
+
+    @Test fun secondFingerCancelsPaintOverOnInk() = checkPinchCancellation(Tool.PaintOver,20f)
+
+    private fun checkPinchCancellation(tool: Tool,firstX: Float) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         instrumentation.runOnMainSync {
             val s=Sheet(dividedPage())
             val view=PaperView(instrumentation.targetContext,s)
             view.layout(0,0,40,40)
-            view.tool=Tool.Brush
+            view.tool=tool
             fun send(action: Int, count: Int, secondX: Float=30f) {
                 val props=Array(count) { i -> MotionEvent.PointerProperties().apply { id=i; toolType=MotionEvent.TOOL_TYPE_FINGER } }
-                val coords=Array(count) { i -> MotionEvent.PointerCoords().apply { x=if(i==0) 5f else secondX; y=10f; pressure=1f; size=1f } }
+                val coords=Array(count) { i -> MotionEvent.PointerCoords().apply { x=if(i==0) firstX else secondX; y=10f; pressure=1f; size=1f } }
                 val e=MotionEvent.obtain(1L,2L,action,count,props,coords,0,0,1f,1f,0,0,0,0)
                 view.onTouchEvent(e)
                 e.recycle()
             }
             send(MotionEvent.ACTION_DOWN,1)
+            assertEquals(view.pigment,s.layer.getPixel(firstX.toInt(),10))
             send(MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT),2)
             send(MotionEvent.ACTION_MOVE,2,36f)
             send(MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT),2)
             send(MotionEvent.ACTION_UP,1)
-            assertEquals(Color.WHITE,s.layer.getPixel(5,10))
+            assertEquals(Color.WHITE,s.layer.getPixel(firstX.toInt(),10))
             assertFalse(s.canUndo)
         }
+    }
+
+    @Test fun catalogManifestResolvesImagesAndThemes() {
+        val catalog = parseCatalog("""{
+            "version":1, "updatedAt":"2026-12-25",
+            "themes":[{"id":"space","title":"Space"}],
+            "pages":[{"id":"rocket-in-space","title":"Rocket in Space","theme":"space","level":1,
+                "license":"CC0-1.0","attribution":"NoraDraw Catalog","image":"pages/rocket-in-space.png",
+                "thumb":"thumbs/rocket-in-space.png","width":768,"height":768}]
+        }""")
+        assertEquals(listOf(CatalogTheme("space","Space")),catalog.themes)
+        val entry = catalog.pages.single()
+        assertEquals("rocket-in-space",entry.id)
+        assertEquals("Rocket in Space",entry.title)
+        assertEquals("space",entry.theme)
+        assertEquals(1,entry.level)
+        assertEquals("https://noradraw-catalog.pages.dev/pages/rocket-in-space.png",entry.imageUrl.toString())
+        assertEquals("https://noradraw-catalog.pages.dev/thumbs/rocket-in-space.png",entry.thumbUrl.toString())
+    }
+
+    @Test fun catalogPageAndDrawingSurviveReopening() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val book = Book(context)
+        val id = "rocket_test-" + java.util.UUID.randomUUID()
+        val line = dividedPage()
+        assertFalse(book.hasCatalogPage(id))
+        val page = book.addCatalogPage(id,"Rocket in Space","space",1,line)
+        assertTrue(page.id.startsWith("cat-") && '_' !in page.id)
+        assertEquals(Page(page.id,"Rocket in Space","space",1),page)
+        val drawing = book.newDrawing(page)
+        val sheet = Sheet(book.outline(page))
+        assertTrue(sheet.start(5f,10f))
+        sheet.fill(Color.GREEN)
+        assertTrue(sheet.commit())
+        book.save(drawing,sheet.layer)
+
+        val reopened = Book(context)
+        assertTrue(reopened.hasCatalogPage(id))
+        assertEquals(page,reopened.addCatalogPage(id,"Changed","ocean",2,sheet.layer))
+        val pages = reopened.pages()
+        assertEquals(listOf(page),pages.filter { it.id==page.id })
+        assertEquals(Color.BLACK,reopened.cover(page).getPixel(20,10))
+        assertEquals(Color.BLACK,reopened.outline(page).getPixel(20,10))
+        val saved = reopened.drawings(pages).single { it.id==drawing.id }
+        assertEquals(page,saved.page)
+        assertEquals(Color.GREEN,reopened.readPaint(saved)!!.getPixel(5,10))
     }
 
     @Test fun savedCopyCanBeReopenedIndependently() {

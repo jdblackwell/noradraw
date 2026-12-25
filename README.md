@@ -24,7 +24,9 @@ Choose a signing password when prompted. The script creates a private family sig
 
 Tap **Fill** and a swatch, then tap a shape. Brush or erase with one finger, starting inside the shape you want to change. Pinch with two fingers to zoom and move the paper. Each finished edit saves locally. Undo and redo cover the six most recent edits in the current session.
 
-Choose **Add a page** to pick a PNG or JPEG. Adjust outline strength, lift your finger from the slider, then tap a shape to preview how it fills. If color spreads through a gap, try another setting or close the gap in the original drawing. **Add and color** saves a clean copy inside NoraDraw. Preview colors are discarded. The original image can be moved or deleted afterward.
+Choose **Add a page → Browse free pages** to pick a template from the online catalog. Downloaded pages stay in your book for offline coloring.
+
+Choose **Add a page → Import a photo or file** to pick a PNG or JPEG. Adjust outline strength, lift your finger from the slider, then tap a shape to preview how it fills. If color spreads through a gap, try another setting or close the gap in the original drawing. **Add and color** saves a clean copy inside NoraDraw. Preview colors are discarded. The original image can be moved or deleted afterward.
 
 ## Verification
 

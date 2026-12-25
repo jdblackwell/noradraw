@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -303,9 +304,15 @@ private fun Editor(book: Book,d: Drawing,back: ()->Unit,onError: (String)->Unit)
                             Spacer(Modifier.width(4.dp))
                         }
                     }
-                    if (tool != Tool.Fill) Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    if (tool != Tool.Fill) Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                         listOf("Fine","Medium","Wide").forEachIndexed { i,name ->
-                            FilterChip(selected=size==i,onClick={size=i},label={Text(name)})
+                            FilterChip(selected=size==i,onClick={size=i},modifier=Modifier.semantics { contentDescription=name },label={
+                                if (tool == Tool.Erase) Text(name)
+                                else Box(Modifier.size(28.dp),contentAlignment=Alignment.Center) {
+                                    Box(Modifier.size(listOf(8.dp,14.dp,22.dp)[i]).background(Color(crayonPalette[color].argb),CircleShape)
+                                        .border(1.dp,plum.copy(alpha=.35f),CircleShape))
+                                }
+                            })
                         }
                     }
                     QuickTray(color,wide,::pickColor) { showCrayons = true }

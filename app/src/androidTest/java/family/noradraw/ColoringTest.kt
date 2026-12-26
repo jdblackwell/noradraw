@@ -226,4 +226,100 @@ class ColoringTest {
         assertEquals(Color.WHITE,reopened.readPaint(second)!!.getPixel(5,10))
         assertTrue(reopened.drawings(reopened.pages()).containsAll(listOf(first,second)))
     }
+
+    private fun savedDrawing(book: Book, page: Page): Drawing {
+        val drawing = book.newDrawing(page)
+        val sheet = Sheet(book.outline(page))
+        assertTrue(sheet.start(5f,10f))
+        sheet.fill(Color.GREEN)
+        assertTrue(sheet.commit())
+        book.save(drawing,sheet.layer)
+        return drawing
+    }
+
+    @Test fun onlyImportedTemplatesCanBeRemoved() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val book = Book(context)
+        val builtin = book.pages().filter { !it.id.startsWith("cat-") && !it.id.startsWith("family-") }
+        assertTrue(builtin.isNotEmpty())
+        for (page in builtin) {
+            assertFalse(page.id,book.isImported(page))
+            assertFalse(page.id,book.removeImportedPage(page))
+            assertTrue(page.id,book.pages().contains(page))
+        }
+        assertTrue(book.isImported(book.addPage(dividedPage())))
+        assertTrue(book.isImported(book.addCatalogPage("remove_kind-" + java.util.UUID.randomUUID(),"Rocket","space",1,dividedPage())))
+    }
+
+    @Test fun removingUnusedImportedTemplatesDeletesThem() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val book = Book(context)
+        val id = "remove_unused-" + java.util.UUID.randomUUID()
+        val catalog = book.addCatalogPage(id,"Rocket in Space","space",1,dividedPage())
+        val family = book.addPage(dividedPage())
+        for (page in listOf(catalog,family)) {
+            assertTrue(book.pages().contains(page))
+            assertTrue(book.removeImportedPage(page))
+            assertFalse(book.pages().any { it.id==page.id })
+            assertFalse(java.io.File(context.filesDir,"pages/${page.id}.png").exists())
+            assertFalse(java.io.File(context.filesDir,"archived-pages/${page.id}.png").exists())
+        }
+        assertFalse(book.hasCatalogPage(id))
+        assertFalse(Book(context).pages().any { it.id==catalog.id || it.id==family.id })
+    }
+
+    @Test fun removedTemplateKeepsItsColoredPictures() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val book = Book(context)
+        for (page in listOf(book.addCatalogPage("remove_colored-" + java.util.UUID.randomUUID(),"Rocket in Space","space",1,dividedPage()),
+            book.addPage(dividedPage()))) {
+            val drawing = savedDrawing(book,page)
+            assertTrue(book.removeImportedPage(page))
+            val reopened = Book(context)
+            assertFalse(reopened.pages().any { it.id==page.id })
+            assertFalse(java.io.File(context.filesDir,"pages/${page.id}.png").exists())
+            val kept = reopened.drawings(reopened.pages()).single { it.id==drawing.id }
+            assertEquals(page,kept.page)
+            assertEquals(Color.BLACK,reopened.outline(kept.page).getPixel(20,10))
+            assertEquals(Color.GREEN,reopened.readPaint(kept)!!.getPixel(5,10))
+        }
+    }
+
+    @Test fun removedCatalogPageCanBeImportedAgain() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val book = Book(context)
+        val id = "remove_again-" + java.util.UUID.randomUUID()
+        val page = book.addCatalogPage(id,"Rocket in Space","space",1,dividedPage())
+        val drawing = savedDrawing(book,page)
+        assertTrue(book.removeImportedPage(page))
+        assertFalse(book.hasCatalogPage(id))
+
+        val again = book.addCatalogPage(id,"Rocket in Space","space",1,dividedPage())
+        assertEquals(page,again)
+        val reopened = Book(context)
+        assertTrue(reopened.hasCatalogPage(id))
+        assertEquals(listOf(page),reopened.pages().filter { it.id==page.id })
+        assertTrue(java.io.File(context.filesDir,"pages/${page.id}.png").isFile)
+        assertFalse(java.io.File(context.filesDir,"archived-pages/${page.id}.png").exists())
+        assertEquals(page,reopened.drawings(reopened.pages()).single { it.id==drawing.id }.page)
+        assertEquals(Color.GREEN,reopened.readPaint(drawing)!!.getPixel(5,10))
+
+        // Removing it a second time still keeps the earlier picture.
+        assertTrue(reopened.removeImportedPage(again))
+        assertFalse(reopened.pages().any { it.id==page.id })
+        assertEquals(Color.BLACK,reopened.outline(reopened.drawings(reopened.pages()).single { it.id==drawing.id }.page).getPixel(20,10))
+    }
+
+    @Test fun newFamilyPageDoesNotReuseAnArchivedId() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val book = Book(context)
+        val family = book.addPage(dividedPage())
+        savedDrawing(book,family)
+        assertTrue(book.removeImportedPage(family))
+        assertFalse(book.pages().any { it.id==family.id })
+        val next = Book(context).addPage(dividedPage())
+        assertNotEquals(family.id,next.id)
+        assertTrue(next.id.substringAfter('-').toInt() > family.id.substringAfter('-').toInt())
+        assertEquals("Family page " + family.id.substringAfter('-'),family.title)
+    }
 }

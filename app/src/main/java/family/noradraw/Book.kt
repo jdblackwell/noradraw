@@ -21,8 +21,10 @@ class Book(private val context: Context) {
     private val assets = context.assets
     private val imports = File(context.filesDir, "pages").apply { mkdirs() }
     private val gallery = File(context.filesDir, "pictures").apply { mkdirs() }
+    private val archived = File(context.filesDir, "archived-pages").apply { mkdirs() }
 
     private val metadata = AtomicFile(File(imports,"catalog-meta.json"))
+    private val archivedMetadata = AtomicFile(File(archived,"meta.json"))
     private companion object { val catalogLock = Any() }
 
     private fun readPages(json: JSONArray) = List(json.length()) {
@@ -46,9 +48,14 @@ class Book(private val context: Context) {
     }
 
     private fun localFile(page: Page) = File(imports,page.id+".png")
+    private fun archivedFile(page: Page) = File(archived,page.id+".png")
+    private fun present(file: File) = file.isFile || File(file.path+".bak").exists()
+    private fun decode(file: File) = AtomicFile(file).openRead().use { requireNotNull(BitmapFactory.decodeStream(it)) }
     private fun image(page: Page,variant: String): Bitmap {
         val file = localFile(page)
-        return if (file.isFile) requireNotNull(BitmapFactory.decodeFile(file.path))
+        val kept = archivedFile(page)
+        return if (present(file)) decode(file)
+        else if (present(kept)) decode(kept)
         else assets.open("pages/${page.id}-$variant.png").use { requireNotNull(BitmapFactory.decodeStream(it)) }
     }
     fun outline(page: Page) = image(page,"line")
@@ -62,6 +69,8 @@ class Book(private val context: Context) {
         val page = Page(catalogPageId(id),title,theme,level)
         installed.firstOrNull { it.id == page.id }?.let { return@synchronized it }
         write(localFile(page),outline)
+        // A removed page that was kept for its drawings is active again, so drop the archived copy.
+        forgetArchived(page)
         // Metadata publishes the page only after its PNG is complete. A retry replaces an orphan PNG.
         val rows = JSONArray()
         for (p in installed + page) rows.put(JSONObject().put("id",p.id).put("title",p.title)
@@ -71,7 +80,8 @@ class Book(private val context: Context) {
     }
 
     fun drawings(pages: List<Page>): List<Drawing> {
-        val byId = pages.associateBy { it.id }
+        // Removed templates that still have drawings stay resolvable; a re-imported page wins over its archived copy.
+        val byId = (archivedPages() + pages).associateBy { it.id }
         // Android 8 AtomicFile can leave only a .bak after an interrupted save.
         return gallery.listFiles().orEmpty()
             .filter { it.name.endsWith(".png") || it.name.endsWith(".png.bak") }
@@ -106,11 +116,66 @@ class Book(private val context: Context) {
         }
     }
 
-    fun addPage(outline: Bitmap): Page {
-        val next = 1 + (imports.listFiles().orEmpty().mapNotNull { it.nameWithoutExtension.removePrefix("family-").toIntOrNull() }.maxOrNull() ?: 0)
+    fun addPage(outline: Bitmap): Page = synchronized(catalogLock) {
+        // Count archived family pages and saved drawings too, so a removed family-N id is never handed out again.
+        val names = imports.listFiles().orEmpty().map { it.name } + archived.listFiles().orEmpty().map { it.name } +
+            gallery.listFiles().orEmpty().map { it.name.substringBefore("_") }
+        val next = 1 + (names.mapNotNull { it.removeSuffix(".bak").removeSuffix(".png").removePrefix("family-").toIntOrNull() }.maxOrNull() ?: 0)
         val page = Page("family-$next", "Family page $next", "family", -1)
         write(File(imports,page.id+".png"),outline)
-        return page
+        page
+    }
+
+    /** Imported templates (catalog downloads and family pages) can be removed; built-in asset pages cannot. */
+    fun isImported(page: Page) = page.id.startsWith("cat-") || page.id.startsWith("family-")
+
+    private fun archivedPages(): List<Page> = synchronized(catalogLock) { readArchived() }
+
+    private fun readArchived(): List<Page> =
+        if (!archivedMetadata.baseFile.exists() && !File(archivedMetadata.baseFile.path+".bak").exists()) emptyList()
+        else archivedMetadata.openRead().bufferedReader().use { readPages(JSONArray(it.readText())) }
+            .filter { present(archivedFile(it)) }
+
+    private fun writeArchived(pages: List<Page>) {
+        val rows = JSONArray()
+        for (p in pages.distinctBy { it.id }) rows.put(JSONObject().put("id",p.id).put("title",p.title)
+            .put("theme",p.theme).put("level",p.level))
+        writeAtomic(archivedMetadata) { it.write(rows.toString().toByteArray(Charsets.UTF_8)) }
+    }
+
+    private fun forgetArchived(page: Page) {
+        val kept = readArchived()
+        if (kept.any { it.id == page.id }) writeArchived(kept.filter { it.id != page.id })
+        archivedFile(page).delete()
+        File(archivedFile(page).path+".bak").delete()
+    }
+
+    private fun hasDrawing(page: Page) = gallery.listFiles().orEmpty().any {
+        it.name.startsWith(page.id + "_") && (it.name.endsWith(".png") || it.name.endsWith(".png.bak"))
+    }
+
+    /**
+     * Removes an imported template from the book. Colored pictures made from it stay in "Continue coloring":
+     * when any saved drawing uses the page, its outline is kept in archived-pages so those drawings still open.
+     */
+    fun removeImportedPage(page: Page): Boolean = synchronized(catalogLock) {
+        if (!isImported(page)) return@synchronized false
+        val source = localFile(page)
+        if (hasDrawing(page) && present(source)) {
+            val bytes = AtomicFile(source).openRead().use { it.readBytes() }
+            writeAtomic(AtomicFile(archivedFile(page))) { it.write(bytes) }
+            writeArchived(readArchived().filter { it.id != page.id } + page)
+        }
+        if (page.id.startsWith("cat-")) {
+            val remaining = catalogPages().filter { it.id != page.id }
+            val rows = JSONArray()
+            for (p in remaining) rows.put(JSONObject().put("id",p.id).put("title",p.title)
+                .put("theme",p.theme).put("level",p.level))
+            writeAtomic(metadata) { it.write(rows.toString().toByteArray(Charsets.UTF_8)) }
+        }
+        source.delete()
+        File(source.path+".bak").delete()
+        true
     }
 
     fun photo(uri: Uri): Bitmap {

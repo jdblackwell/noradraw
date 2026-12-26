@@ -26,7 +26,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,7 +78,8 @@ private fun Studio(book: Book) {
     fun gallery() { active = null; importing = null; browsing = false; revision++ }
     BackHandler(active != null || importing != null || browsing) { gallery() }
     val id = active
-    val page = pages.firstOrNull { it.id == id?.substringBefore("_") }
+    // Saved pictures of a removed template are not in pages, but drawings still knows their page.
+    val page = pages.firstOrNull { it.id == id?.substringBefore("_") } ?: drawings.firstOrNull { it.id == id }?.page
     when {
         importing != null -> key(importing) {
             ImportPage(book,Uri.parse(importing),{ gallery() },{ p ->
@@ -91,7 +94,7 @@ private fun Studio(book: Book) {
             browsing = false
             active = book.newDrawing(p).id
         }
-        else -> Gallery(book,pages,drawings,{ active = it.id },{ choosing = true })
+        else -> Gallery(book,pages,drawings,{ active = it.id },{ choosing = true },{ revision++ })
     }
     if (choosing) ModalBottomSheet(onDismissRequest={ choosing=false },containerColor=paper) {
         Column(Modifier.fillMaxWidth().padding(20.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -105,9 +108,18 @@ private fun Studio(book: Book) {
 }
 
 @Composable
-private fun Gallery(book: Book,pages: List<Page>,drawings: List<Drawing>,open: (Drawing)->Unit,add: ()->Unit) {
+private fun Gallery(book: Book,pages: List<Page>,drawings: List<Drawing>,open: (Drawing)->Unit,add: ()->Unit,changed: ()->Unit) {
     var filter by rememberSaveable { mutableStateOf("all") }
+    // A removed template can take its theme chip (or the last saved picture) away; fall back to All pages.
+    if (filter=="saved" && drawings.isEmpty() || filter!="all" && filter!="saved" && pages.none { it.theme==filter }) filter = "all"
     val filtered = pages.filter { filter=="all" || it.theme==filter }
+    var pendingRemove by remember { mutableStateOf<Page?>(null) }
+    pendingRemove?.let { page ->
+        AlertDialog(onDismissRequest={ pendingRemove=null },title={ Text("Remove template?") },
+            text={ Text("Remove \"${page.title}\" from your pages? Any colored pictures you already made will stay in Continue coloring.") },
+            confirmButton={ TextButton(onClick={ book.removeImportedPage(page); pendingRemove=null; changed() }) { Text("Remove") } },
+            dismissButton={ TextButton(onClick={ pendingRemove=null }) { Text("Keep") } })
+    }
     LazyVerticalGrid(GridCells.Adaptive(150.dp),contentPadding=PaddingValues(16.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         item(span={GridItemSpan(maxLineSpan)}) {
             Row(verticalAlignment=Alignment.CenterVertically) {
@@ -140,7 +152,9 @@ private fun Gallery(book: Book,pages: List<Page>,drawings: List<Drawing>,open: (
             }
         }
         if (filter=="saved") items(drawings,key={it.id}) { d -> Tile(book,d.page,d) { open(d) } }
-        else items(filtered,key={it.id}) { p -> Tile(book,p,null) { open(book.newDrawing(p)) } }
+        else items(filtered,key={it.id}) { p ->
+            Tile(book,p,null,onLongClick=if (book.isImported(p)) ({ pendingRemove = p }) else null) { open(book.newDrawing(p)) }
+        }
     }
 }
 
@@ -231,7 +245,8 @@ private fun CatalogCard(entry: CatalogEntry,added: Boolean,loading: Boolean,enab
 @Composable private fun Heading(text: String) { Text(text,fontSize=22.sp,fontWeight=FontWeight.Bold,color=plum) }
 
 @Composable
-private fun Tile(book: Book,p: Page,d: Drawing?,modifier: Modifier=Modifier,onClick: ()->Unit) {
+@OptIn(ExperimentalFoundationApi::class)
+private fun Tile(book: Book,p: Page,d: Drawing?,modifier: Modifier=Modifier,onLongClick: (()->Unit)?=null,onClick: ()->Unit) {
     val thumbnail by produceState<Bitmap?>(null,p,d) {
         value = withContext(Dispatchers.IO) {
             if (d==null) book.cover(p) else {
@@ -244,7 +259,10 @@ private fun Tile(book: Book,p: Page,d: Drawing?,modifier: Modifier=Modifier,onCl
             }
         }
     }
-    Column(modifier.clip(RoundedCornerShape(18.dp)).background(Color.White).clickable(onClick=onClick)) {
+    val haptics = LocalHapticFeedback.current
+    val clicks = if (onLongClick==null) Modifier.clickable(onClick=onClick) else Modifier.combinedClickable(
+        onClickLabel=null,onLongClickLabel="Remove template",onLongClick={ haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongClick() },onClick=onClick)
+    Column(modifier.clip(RoundedCornerShape(18.dp)).background(Color.White).then(clicks)) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Color(0xfff3eee6))) {
             thumbnail?.let { Image(it.asImageBitmap(),null,Modifier.fillMaxSize(),contentScale=ContentScale.Fit) }
         }

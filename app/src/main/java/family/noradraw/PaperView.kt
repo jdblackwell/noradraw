@@ -6,11 +6,13 @@ import android.view.MotionEvent
 import android.view.View
 import kotlin.math.*
 
-enum class Tool { Fill, Brush, PaintOver, Erase }
+enum class Tool { Fill, Brush, PaintOver }
 
 class PaperView(context: Context, val sheet: Sheet) : View(context) {
     var tool = Tool.Fill
     var pigment = Color.MAGENTA
+    var erasing = false
+    private val activePigment get() = if (erasing) Color.WHITE else pigment
     var radius = 12f
     var finished: () -> Unit = {}
     private var zoom = 1f
@@ -39,7 +41,7 @@ class PaperView(context: Context, val sheet: Sheet) : View(context) {
         panY = panY.coerceIn(-y,y)
     }
     private fun dab(x: Float,y: Float) {
-        sheet.stroke(lastX,lastY,x,y,radius,if (tool == Tool.Erase) Color.WHITE else pigment)
+        sheet.stroke(lastX,lastY,x,y,radius,activePigment)
         lastX = x; lastY = y
     }
     override fun performClick(): Boolean { super.performClick(); return true }
@@ -75,7 +77,7 @@ class PaperView(context: Context, val sheet: Sheet) : View(context) {
             }
             MotionEvent.ACTION_UP -> {
                 if (painting) {
-                    if (tool == Tool.Fill) sheet.fill(pigment) else dab(x,y)
+                    if (tool == Tool.Fill) sheet.fill(activePigment) else dab(x,y)
                     if (sheet.commit()) finished()
                     performClick()
                 }

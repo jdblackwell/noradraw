@@ -81,6 +81,90 @@ class ColoringTest {
         }
     }
 
+    /** Drives PaperView with one-finger touch events on a 40x40 page (view pixels == page pixels). */
+    private class TouchDriver(val tool: Tool, val erasing: Boolean, val pigment: Int = Color.RED) {
+        val sheet = Sheet(dividedPage())
+        private val view: PaperView
+        init {
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            view = PaperView(context,sheet)
+            view.layout(0,0,40,40)
+            view.tool = tool
+            view.erasing = erasing
+            view.pigment = pigment
+            view.radius = 3f
+        }
+        private fun send(action: Int,x: Float,y: Float) {
+            val e = MotionEvent.obtain(1L,2L,action,x,y,0)
+            view.onTouchEvent(e)
+            e.recycle()
+        }
+        fun tap(x: Float,y: Float) { send(MotionEvent.ACTION_DOWN,x,y); send(MotionEvent.ACTION_UP,x,y) }
+        fun drag(ax: Float,ay: Float,bx: Float,by: Float) {
+            send(MotionEvent.ACTION_DOWN,ax,ay)
+            send(MotionEvent.ACTION_MOVE,(ax+bx)/2,(ay+by)/2)
+            send(MotionEvent.ACTION_MOVE,bx,by)
+            send(MotionEvent.ACTION_UP,bx,by)
+        }
+        fun pixel(x: Int,y: Int) = sheet.layer.getPixel(x,y)
+    }
+
+    private fun paintBothSides(driver: TouchDriver) {
+        driver.sheet.start(5f,30f); driver.sheet.fill(Color.RED); assertTrue(driver.sheet.commit())
+        driver.sheet.start(30f,30f); driver.sheet.fill(Color.RED); assertTrue(driver.sheet.commit())
+    }
+
+    @Test fun fillEraseClearsOnlyTheTappedRegion() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val d = TouchDriver(Tool.Fill,erasing = true)
+            paintBothSides(d)
+            d.tap(5f,10f)
+            assertEquals(Color.WHITE,d.pixel(5,10))
+            assertEquals(Color.WHITE,d.pixel(19,10))
+            assertEquals(Color.WHITE,d.pixel(20,10))
+            assertEquals(Color.RED,d.pixel(21,10))
+            assertEquals(Color.RED,d.pixel(30,10))
+            assertTrue(d.sheet.canUndo)
+            // Fill without Erase still paints the selected crayon.
+            val f = TouchDriver(Tool.Fill,erasing = false,pigment = Color.BLUE)
+            f.tap(30f,10f)
+            assertEquals(Color.BLUE,f.pixel(30,10))
+            assertEquals(Color.WHITE,f.pixel(5,10))
+        }
+    }
+
+    @Test fun brushEraseStaysInsideStartingRegion() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val d = TouchDriver(Tool.Brush,erasing = true)
+            paintBothSides(d)
+            d.drag(5f,10f,35f,10f)
+            assertEquals(Color.WHITE,d.pixel(5,10))
+            assertEquals(Color.WHITE,d.pixel(19,10))
+            assertEquals(Color.RED,d.pixel(22,10))
+            assertEquals(Color.RED,d.pixel(35,10))
+            assertTrue(d.sheet.undo())
+            assertEquals(Color.RED,d.pixel(5,10))
+        }
+    }
+
+    @Test fun paintOverEraseCrossesInkAndUndoRedoRestoresPaint() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            for (startX in listOf(5f,20f)) {
+                val d = TouchDriver(Tool.PaintOver,erasing = true)
+                // Paint across the dividing line first so the ink pixels themselves carry paint.
+                d.sheet.start(5f,10f,free = true); d.sheet.stroke(5f,10f,35f,10f,3f,Color.RED); assertTrue(d.sheet.commit())
+                for (x in listOf(5,19,20,21,35)) assertEquals(Color.RED,d.pixel(x,10))
+                d.drag(startX,10f,35f,10f)
+                for (x in listOf(5,19,20,21,35)) assertEquals("start $startX x $x",Color.WHITE,d.pixel(x,10))
+                assertEquals(Color.RED,d.pixel(5,30))
+                assertTrue(d.sheet.undo())
+                for (x in listOf(5,19,20,21,35)) assertEquals(Color.RED,d.pixel(x,10))
+                assertTrue(d.sheet.redo())
+                for (x in listOf(5,19,20,21,35)) assertEquals(Color.WHITE,d.pixel(x,10))
+            }
+        }
+    }
+
     @Test fun catalogManifestResolvesImagesAndThemes() {
         val catalog = parseCatalog("""{
             "version":1, "updatedAt":"2026-12-25",

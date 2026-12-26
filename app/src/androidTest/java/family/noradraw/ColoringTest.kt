@@ -82,7 +82,7 @@ class ColoringTest {
     }
 
     /** Drives PaperView with one-finger touch events on a 40x40 page (view pixels == page pixels). */
-    private class TouchDriver(val tool: Tool, val erasing: Boolean, val pigment: Int = Color.RED) {
+    private inner class TouchDriver(val tool: Tool, val erasing: Boolean, val pigment: Int = Color.RED) {
         val sheet = Sheet(dividedPage())
         private val view: PaperView
         init {

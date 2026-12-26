@@ -266,6 +266,8 @@ private fun Editor(book: Book,d: Drawing,back: ()->Unit,onError: (String)->Unit)
     }
     var tool by rememberSaveable { mutableStateOf(Tool.Fill) }
     var erasing by rememberSaveable { mutableStateOf(false) }
+    var eraseTool by rememberSaveable { mutableStateOf(Tool.Brush) }
+    val activeTool = if (erasing) eraseTool else tool
     var color by rememberSaveable { mutableIntStateOf(0) }
     var showCrayons by rememberSaveable { mutableStateOf(false) }
     fun pickColor(index: Int) {
@@ -301,12 +303,17 @@ private fun Editor(book: Book,d: Drawing,back: ()->Unit,onError: (String)->Unit)
                 Column(Modifier.then(if (wide) Modifier.width(230.dp).fillMaxHeight().verticalScroll(rememberScrollState()) else Modifier.fillMaxWidth()).padding(4.dp)) {
                     Row(Modifier.horizontalScroll(rememberScrollState()),verticalAlignment=Alignment.CenterVertically) {
                         for ((mode,label) in listOf(Tool.Fill to "▧ Fill", Tool.Brush to "✎ Brush", Tool.PaintOver to "✦ Paint over")) {
-                            FilterChip(selected=tool==mode,onClick={tool=mode},label={Text(label)})
+                            FilterChip(selected=!erasing && tool==mode,onClick={erasing=false; tool=mode},label={Text(label)})
                             Spacer(Modifier.width(4.dp))
                         }
-                        FilterChip(selected=erasing,onClick={erasing=!erasing},label={Text("◇ Erase")})
+                        FilterChip(selected=erasing,onClick={erasing=true},label={Text("◇ Erase")})
                     }
-                    if (tool != Tool.Fill) Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                    if (erasing) Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
+                        for ((mode,label) in listOf(Tool.Fill to "▧ Fill", Tool.Brush to "✎ Brush", Tool.PaintOver to "✦ Paint over")) {
+                            FilterChip(selected=eraseTool==mode,onClick={eraseTool=mode},label={Text(label)})
+                        }
+                    }
+                    if (activeTool != Tool.Fill) Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                         listOf("Fine","Medium","Wide").forEachIndexed { i,name ->
                             FilterChip(selected=size==i,onClick={size=i},modifier=Modifier.semantics { contentDescription=name },label={
                                 Box(Modifier.size(28.dp),contentAlignment=Alignment.Center) {
@@ -326,7 +333,7 @@ private fun Editor(book: Book,d: Drawing,back: ()->Unit,onError: (String)->Unit)
             }
             val canvas: @Composable (Modifier)->Unit = { modifier ->
                 AndroidView(factory={ PaperView(it,s).also { view -> paperView=view } },modifier=modifier.clip(RoundedCornerShape(14.dp)),update={
-                    it.tool=tool; it.erasing=erasing; it.pigment=Color(crayonPalette[color].argb).toArgb()
+                    it.tool=activeTool; it.erasing=erasing; it.pigment=Color(crayonPalette[color].argb).toArgb()
                     it.radius=listOf(.007f,.018f,.04f)[size]*minOf(s.w,s.h)
                     it.finished={save(s)}
 

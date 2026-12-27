@@ -151,16 +151,21 @@ class ColoringTest {
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             for (startX in listOf(5f,20f)) {
                 val d = TouchDriver(Tool.PaintOver,erasing = true)
+                paintBothSides(d)
                 // Paint across the dividing line first so the ink pixels themselves carry paint.
                 d.sheet.start(5f,10f,free = true); d.sheet.stroke(5f,10f,35f,10f,3f,Color.RED); assertTrue(d.sheet.commit())
                 for (x in listOf(5,19,20,21,35)) assertEquals(Color.RED,d.pixel(x,10))
                 d.drag(startX,10f,35f,10f)
-                for (x in listOf(5,19,20,21,35)) assertEquals("start $startX x $x",Color.WHITE,d.pixel(x,10))
-                assertEquals(Color.RED,d.pixel(5,30))
+                fun checkErasedPath() {
+                    for (x in listOf(19,20,21,35)) assertEquals("start $startX x $x",Color.WHITE,d.pixel(x,10))
+                    assertEquals(if (startX == 5f) Color.WHITE else Color.RED,d.pixel(5,10))
+                    assertEquals(Color.RED,d.pixel(5,30))
+                }
+                checkErasedPath()
                 assertTrue(d.sheet.undo())
                 for (x in listOf(5,19,20,21,35)) assertEquals(Color.RED,d.pixel(x,10))
                 assertTrue(d.sheet.redo())
-                for (x in listOf(5,19,20,21,35)) assertEquals(Color.WHITE,d.pixel(x,10))
+                checkErasedPath()
             }
         }
     }

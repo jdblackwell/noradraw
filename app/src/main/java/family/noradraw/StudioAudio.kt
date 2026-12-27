@@ -12,7 +12,7 @@ import androidx.compose.runtime.setValue
 
 /**
  * Picks the looping background track for a coloring page's category.
- * Cloud Carousel Waltz ([R.raw.coloring_music]) plays for Fantasy, on the book/library screens,
+ * The dreamy synth-pop default track ([R.raw.coloring_music]) plays for Fantasy, on the book/library screens,
  * and for anything else (Family pages, imported photos, unknown or custom categories).
  * Category names are matched loosely: case, surrounding spaces, and spaces/hyphens/underscores are ignored,
  * and singular or plural both work.

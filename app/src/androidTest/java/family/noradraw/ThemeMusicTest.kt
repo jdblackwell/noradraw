@@ -16,7 +16,7 @@ class ThemeMusicTest {
         assertEquals(R.raw.music_holidays, trackResForTheme("holidays"))
         assertEquals(R.raw.music_oceans, trackResForTheme("ocean"))
         assertEquals(R.raw.music_space, trackResForTheme("space"))
-        // Fantasy keeps Cloud Carousel Waltz, which is also the default.
+        // Fantasy keeps the dreamy synth-pop default track.
         assertEquals(R.raw.coloring_music, trackResForTheme("fantasy"))
     }
 
@@ -31,7 +31,7 @@ class ThemeMusicTest {
         assertEquals(R.raw.music_space, trackResForTheme("Space "))
     }
 
-    @Test fun bookScreenAndUnknownCategoriesUseTheDefaultWaltz() {
+    @Test fun bookScreenAndUnknownCategoriesUseTheDefaultTrack() {
         assertEquals(R.raw.coloring_music, trackResForTheme(null))
         assertEquals(R.raw.coloring_music, trackResForTheme(""))
         assertEquals(R.raw.coloring_music, trackResForTheme("family"))

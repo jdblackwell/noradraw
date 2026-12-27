@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
@@ -496,7 +497,7 @@ private fun Editor(book: Book,d: Drawing,audio: StudioAudio,sound: ()->Unit,back
                 }
             }
             val canvas: @Composable (Modifier)->Unit = { modifier ->
-                AndroidView(factory={ PaperView(it,s).also { view -> paperView=view } },modifier=modifier.clip(RoundedCornerShape(14.dp)),update={
+                AndroidView(factory={ PaperView(it,s).also { view -> paperView=view } },modifier=modifier.clip(RoundedCornerShape(14.dp)).testTag("coloring-paper"),update={
                     it.tool=activeTool; it.erasing=erasing; it.pigment=Color(crayonPalette[color].argb).toArgb()
                     it.radius=listOf(.007f,.018f,.04f)[size]*minOf(s.w,s.h)
                     it.finished={ save(s); audio.tick(0.88f) }

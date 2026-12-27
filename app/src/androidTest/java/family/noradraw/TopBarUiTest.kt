@@ -1,21 +1,24 @@
 package family.noradraw
 
 import android.content.Context
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
-import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -41,7 +44,8 @@ class TopBarUiTest {
     }
 
     private fun openColoringPage() {
-        compose.onNodeWithText("Hatchling hello").performClick()
+        compose.onNode(hasText("Hatchling hello") and hasText("Quick Color")).performClick()
+
         compose.waitUntil(20_000) {
             compose.onAllNodesWithContentDescription("Back to book").fetchSemanticsNodes().isNotEmpty()
         }
@@ -50,26 +54,32 @@ class TopBarUiTest {
     private fun waitForPaper() {
         compose.waitUntil(20_000) {
             compose.onAllNodesWithText("▧ Fill").fetchSemanticsNodes().isNotEmpty() &&
-                compose.onAllNodesWithContentDescription("Coloring paper. Use two fingers to zoom and move.")
-                    .fetchSemanticsNodes().isNotEmpty()
+                compose.onAllNodesWithTag("coloring-paper").fetchSemanticsNodes().isNotEmpty()
         }
     }
 
+    private fun tapPaper(fx: Float, fy: Float) {
+        compose.onNodeWithTag("coloring-paper").performTouchInput {
+            click(Offset(width * fx, height * fy))
+        }
+        compose.waitForIdle()
+    }
+
+    private fun undoReady() = runCatching {
+        compose.onNodeWithContentDescription("Undo").assertIsEnabled()
+    }.isSuccess
+
     private fun fillPaper() {
         waitForPaper()
-        val paper = compose.onNodeWithContentDescription("Coloring paper. Use two fingers to zoom and move.")
-        paper.performTouchInput { click(Offset(width * 0.32f, height * 0.42f)) }
-        val filled = runCatching {
-            compose.waitUntil(8_000) {
-                runCatching { compose.onNodeWithContentDescription("Undo").assertIsEnabled() }.isSuccess
-            }
-        }.isSuccess
-        if (!filled) {
-            paper.performTouchInput { click(Offset(width * 0.68f, height * 0.55f)) }
-            compose.waitUntil(20_000) {
-                runCatching { compose.onNodeWithContentDescription("Undo").assertIsEnabled() }.isSuccess
-            }
+        // Tap open white space on Hatchling hello; the page is letterboxed inside the paper view.
+        for ((fx, fy) in listOf(0.18f to 0.22f, 0.82f to 0.28f, 0.50f to 0.18f, 0.50f to 0.50f)) {
+            tapPaper(fx, fy)
+            val filled = runCatching {
+                compose.waitUntil(4_000) { undoReady() }
+            }.isSuccess
+            if (filled) return
         }
+        compose.onNodeWithContentDescription("Undo").assertIsEnabled()
     }
 
     @Test fun coloringTopBarUsesIconsAndCentersTheTitle() {

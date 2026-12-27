@@ -3,6 +3,7 @@ package family.noradraw
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -23,7 +24,7 @@ class CrayonBoxUiTest {
     val compose = createAndroidComposeRule<MainActivity>()
 
     private fun openColoringPage() {
-        compose.onNodeWithText("Hatchling hello").performClick()
+        compose.onNode(hasText("Hatchling hello") and hasText("Quick Color")).performClick()
         compose.waitUntil(8_000) {
             compose.onAllNodesWithContentDescription("Crayon box").fetchSemanticsNodes().isNotEmpty()
         }

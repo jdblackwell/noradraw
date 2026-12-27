@@ -22,9 +22,9 @@ Choose a signing password when prompted. The script creates a private family sig
 
 ## Coloring and adding pages
 
-Tap **Fill** and a swatch, then tap a shape. Brush or erase with one finger, starting inside the shape you want to change. Pinch with two fingers to zoom and move the paper. Each finished edit saves locally. Undo and redo cover the six most recent edits in the current session.
+Tap **Fill** and a swatch, then tap a shape. Brush or erase with one finger, starting inside the shape you want to change. Pinch with two fingers to zoom and move the paper. Each finished edit saves locally. Undo and redo sit in the coloring screen’s top bar and cover the six most recent edits in the current session. They stay dimmed until there is something to undo or redo.
 
-Open **Sound** in the book or while coloring to switch background music and sound effects on or off independently. Both start enabled, work offline, and remember your choices on this device. Picking a crayon or finishing a coloring edit plays a soft tap. Music pauses when you leave the app.
+On the coloring screen, tap the speaker to mute or unmute. Hold the speaker to switch background music and sound effects on or off independently. The book screen still opens those sound settings with **Sound**. Both start enabled, work offline, and remember your choices on this device. Picking a crayon or finishing a coloring edit plays a soft tap. Music pauses when you leave the app.
 
 Choose **Add a page → Browse free pages** to pick a template from the online catalog. Downloaded pages stay in your book for offline coloring.
 
@@ -32,7 +32,7 @@ Choose **Add a page → Import a photo or file** to pick a PNG or JPEG. Adjust o
 
 ## Verification
 
-With an Android emulator or device connected, run `gradle :app:connectedDebugAndroidTest`. The tests cover region fills, clipped brush strokes, undo/redo, pinch cancellation and independently saved copies. The Android workflow builds, lints and runs the tests when the repository is hosted on GitHub.
+With an Android emulator or device connected, run `gradle :app:connectedDebugAndroidTest`. The tests cover region fills, clipped brush strokes, undo/redo, pinch cancellation, independently saved copies, and the coloring-screen icon top bar. The Android workflow builds, lints and runs the tests when the repository is hosted on GitHub.
 
 For device acceptance, open the same design on a phone and tablet, zoom while brushing, rotate and relaunch after an edit, import a photographed drawing, delete the source photo, and reopen it in airplane mode. For an update check, install a release, make a picture, increase the version code, rebuild with the same key and install over the existing app.
 

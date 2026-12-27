@@ -10,6 +10,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
+/**
+ * Picks the looping background track for a coloring page's category.
+ * Cloud Carousel Waltz ([R.raw.coloring_music]) plays for Fantasy, on the book/library screens,
+ * and for anything else (Family pages, imported photos, unknown or custom categories).
+ * Category names are matched loosely: case, surrounding spaces, and spaces/hyphens/underscores are ignored,
+ * and singular or plural both work.
+ */
+internal fun trackResForTheme(theme: String?): Int {
+    val key = theme?.lowercase()?.filter { it.isLetterOrDigit() } ?: return R.raw.coloring_music
+    return when (key) {
+        "dragon", "dragons" -> R.raw.music_dragons
+        "hero", "heroes", "pophero", "popheroes" -> R.raw.music_pop_heroes
+        "animal", "animals" -> R.raw.music_animals
+        "holiday", "holidays" -> R.raw.music_holidays
+        "ocean", "oceans" -> R.raw.music_oceans
+        "space" -> R.raw.music_space
+        else -> R.raw.coloring_music
+    }
+}
+
 internal class StudioAudio(private val context: Context) {
     private val prefs = context.getSharedPreferences("studio_audio", Context.MODE_PRIVATE)
     var musicEnabled by mutableStateOf(prefs.getBoolean("music", true))
@@ -20,6 +40,7 @@ internal class StudioAudio(private val context: Context) {
     private val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
     private var music: MediaPlayer? = null
+    private var trackRes = R.raw.coloring_music
     private var focused = false
     private var foreground = false
     private var focusRequest: AudioFocusRequest? = null
@@ -53,6 +74,20 @@ internal class StudioAudio(private val context: Context) {
         prefs.edit().putBoolean("effects", enabled).apply()
         update()
         if (enabled) tick(1.22f)
+    }
+
+    /**
+     * Switches the background music to the track for [theme] (null = book/library screen).
+     * If that category uses the track that is already loaded, playback continues without restarting.
+     * Otherwise the old player is released and the new loop starts only if music would be playing anyway.
+     */
+    fun setTheme(theme: String?) {
+        val wanted = trackResForTheme(theme)
+        if (wanted == trackRes) return
+        trackRes = wanted
+        music?.release()
+        music = null
+        update()
     }
 
     private fun abandonFocus() {
@@ -94,7 +129,7 @@ internal class StudioAudio(private val context: Context) {
 
     private fun playMusic() {
         if (music == null) {
-            music = MediaPlayer.create(context, R.raw.coloring_music, attributes, 0)?.apply {
+            music = MediaPlayer.create(context, trackRes, attributes, 0)?.apply {
                 isLooping = true
                 setVolume(1f, 1f)
             }

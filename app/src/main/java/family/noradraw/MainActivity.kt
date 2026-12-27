@@ -11,6 +11,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -48,13 +49,21 @@ private const val quickColorCount = 12
 
 
 class MainActivity : ComponentActivity() {
+    private lateinit var audio: StudioAudio
+
+    override fun onResume() { super.onResume(); audio.resume() }
+    override fun onPause() { audio.pause(); super.onPause() }
+    override fun onDestroy() { audio.release(); super.onDestroy() }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        audio = StudioAudio(this)
+        volumeControlStream = android.media.AudioManager.STREAM_MUSIC
         val book = Book(this)
         setContent {
             MaterialTheme(colorScheme = lightColorScheme(primary=grape,background=paper,onBackground=plum,surface=paper,onSurface=plum)) {
                 Surface(Modifier.fillMaxSize(),color=paper) {
-                    Box(Modifier.safeDrawingPadding()) { Studio(book) }
+                    Box(Modifier.safeDrawingPadding()) { Studio(book,audio) }
                 }
             }
         }
@@ -63,7 +72,8 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Studio(book: Book) {
+private fun Studio(book: Book,audio: StudioAudio) {
+    var soundSettings by rememberSaveable { mutableStateOf(false) }
     var revision by remember { mutableIntStateOf(0) }
     val pages = remember(revision) { book.pages() }
     val drawings = remember(revision) { book.drawings(pages) }
@@ -88,14 +98,15 @@ private fun Studio(book: Book) {
                 active = book.newDrawing(p).id
             })
         }
-        id != null && page != null -> key(id) { Editor(book,Drawing(id,page),{ gallery() },{ error = it }) }
+        id != null && page != null -> key(id) { Editor(book,Drawing(id,page),audio,{ soundSettings=true },{ gallery() },{ error = it }) }
         browsing -> CatalogBrowser(book,pages,{ gallery() }) { p ->
             revision++
             browsing = false
             active = book.newDrawing(p).id
         }
-        else -> Gallery(book,pages,drawings,{ active = it.id },{ choosing = true },{ revision++ })
+        else -> Gallery(book,pages,drawings,{ soundSettings=true },{ active = it.id },{ choosing = true },{ revision++ })
     }
+    if (soundSettings) SoundSettings(audio) { soundSettings=false }
     if (choosing) ModalBottomSheet(onDismissRequest={ choosing=false },containerColor=paper) {
         Column(Modifier.fillMaxWidth().padding(20.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Heading("Add a page")
@@ -108,7 +119,7 @@ private fun Studio(book: Book) {
 }
 
 @Composable
-private fun Gallery(book: Book,pages: List<Page>,drawings: List<Drawing>,open: (Drawing)->Unit,add: ()->Unit,changed: ()->Unit) {
+private fun Gallery(book: Book,pages: List<Page>,drawings: List<Drawing>,sound: ()->Unit,open: (Drawing)->Unit,add: ()->Unit,changed: ()->Unit) {
     var filter by rememberSaveable { mutableStateOf("all") }
     // A removed template can take its theme chip (or the last saved picture) away; fall back to All pages.
     if (filter=="saved" && drawings.isEmpty() || filter!="all" && filter!="saved" && pages.none { it.theme==filter }) filter = "all"
@@ -124,6 +135,7 @@ private fun Gallery(book: Book,pages: List<Page>,drawings: List<Drawing>,open: (
         item(span={GridItemSpan(maxLineSpan)}) {
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Text("NoraDraw",Modifier.weight(1f),fontSize=34.sp,fontWeight=FontWeight.Black,color=plum)
+                TextButton(onClick=sound) { Text("Sound") }
                 OutlinedButton(onClick=add) { Text("+ Add a page") }
             }
         }
@@ -222,10 +234,11 @@ private fun CatalogBrowser(book: Book,pages: List<Page>,back: ()->Unit,open: (Pa
 
 @Composable
 private fun CatalogCard(entry: CatalogEntry,added: Boolean,loading: Boolean,enabled: Boolean,choose: ()->Unit) {
-    val thumb by produceState<Bitmap?>(null,entry.thumbUrl) {
-        try { value = downloadCatalogBitmap(entry.thumbUrl,thumbnail=true) }
+    var thumb by remember(entry.thumbUrl) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(entry.thumbUrl) {
+        try { thumb = downloadCatalogBitmap(entry.thumbUrl,thumbnail=true) }
         catch (e: CancellationException) { throw e }
-        catch (e: Exception) { value = null }
+        catch (e: Exception) { thumb = null }
     }
     Column(Modifier.clip(RoundedCornerShape(18.dp)).background(Color.White).clickable(enabled=enabled,onClick=choose)) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Color(0xfff3eee6)),contentAlignment=Alignment.Center) {
@@ -247,8 +260,9 @@ private fun CatalogCard(entry: CatalogEntry,added: Boolean,loading: Boolean,enab
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
 private fun Tile(book: Book,p: Page,d: Drawing?,modifier: Modifier=Modifier,onLongClick: (()->Unit)?=null,onClick: ()->Unit) {
-    val thumbnail by produceState<Bitmap?>(null,p,d) {
-        value = withContext(Dispatchers.IO) {
+    var thumbnail by remember(p,d) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(p,d) {
+        thumbnail = withContext(Dispatchers.IO) {
             if (d==null) book.cover(p) else {
                 val result = Bitmap.createBitmap(240,240,Bitmap.Config.ARGB_8888)
                 val line = book.outline(p)
@@ -274,7 +288,7 @@ private fun Tile(book: Book,p: Page,d: Drawing?,modifier: Modifier=Modifier,onLo
 }
 
 @Composable
-private fun Editor(book: Book,d: Drawing,back: ()->Unit,onError: (String)->Unit) {
+private fun Editor(book: Book,d: Drawing,audio: StudioAudio,sound: ()->Unit,back: ()->Unit,onError: (String)->Unit) {
     var sheet by remember { mutableStateOf<Sheet?>(null) }
     var loadError by remember { mutableStateOf(false) }
     LaunchedEffect(d.id) {
@@ -289,6 +303,7 @@ private fun Editor(book: Book,d: Drawing,back: ()->Unit,onError: (String)->Unit)
     var color by rememberSaveable { mutableIntStateOf(0) }
     var showCrayons by rememberSaveable { mutableStateOf(false) }
     fun pickColor(index: Int) {
+        audio.tick(1.22f)
         color = index
         erasing = false
         showCrayons = false
@@ -311,6 +326,7 @@ private fun Editor(book: Book,d: Drawing,back: ()->Unit,onError: (String)->Unit)
         Row(verticalAlignment=Alignment.CenterVertically) {
             TextButton(onClick={ if (unsaved) sheet?.let { save(it) }; if (!unsaved) back() }) { Text("‹ Book") }
             Text(d.page.title,Modifier.weight(1f),fontWeight=FontWeight.Bold,maxLines=2)
+            TextButton(onClick=sound) { Text("Sound") }
             if (unsaved) TextButton(onClick={sheet?.let { save(it) }}) { Text("Retry save") }
         }
         val s = sheet
@@ -353,7 +369,7 @@ private fun Editor(book: Book,d: Drawing,back: ()->Unit,onError: (String)->Unit)
                 AndroidView(factory={ PaperView(it,s).also { view -> paperView=view } },modifier=modifier.clip(RoundedCornerShape(14.dp)),update={
                     it.tool=activeTool; it.erasing=erasing; it.pigment=Color(crayonPalette[color].argb).toArgb()
                     it.radius=listOf(.007f,.018f,.04f)[size]*minOf(s.w,s.h)
-                    it.finished={save(s)}
+                    it.finished={ save(s); audio.tick(0.88f) }
 
                 })
             }
@@ -456,5 +472,24 @@ private fun ImportPage(book: Book,uri: Uri,back: ()->Unit,added: (Page)->Unit) {
                 catch(e: Exception) { error="Couldn’t save the page. Check the device’s free space and try again." }
             },modifier=Modifier.align(Alignment.End)) { Text("Add and color") }
         } else if(error==null) CircularProgressIndicator()
+    }
+}
+
+@Composable
+private fun SoundSettings(audio: StudioAudio, close: ()->Unit) {
+    AlertDialog(onDismissRequest=close, title={ Text("Sound") }, text={
+        Column {
+            SoundOption("Background music", audio.musicEnabled, audio::setMusic)
+            SoundOption("Sound effects", audio.effectsEnabled, audio::setEffects)
+        }
+    }, confirmButton={ TextButton(onClick=close) { Text("Done") } })
+}
+
+@Composable
+private fun SoundOption(label: String, enabled: Boolean, change: (Boolean)->Unit) {
+    Row(Modifier.fillMaxWidth().toggleable(enabled, role=Role.Switch, onValueChange=change)
+        .padding(vertical=6.dp), verticalAlignment=Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f))
+        Switch(checked=enabled, onCheckedChange=null)
     }
 }

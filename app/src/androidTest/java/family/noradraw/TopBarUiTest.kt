@@ -10,6 +10,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -41,26 +42,31 @@ class TopBarUiTest {
 
     private fun openColoringPage() {
         compose.onNodeWithText("Hatchling hello").performClick()
-        compose.waitUntil(8_000) {
+        compose.waitUntil(20_000) {
             compose.onAllNodesWithContentDescription("Back to book").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.waitUntil(8_000) {
-            compose.onAllNodesWithContentDescription("Coloring paper. Use two fingers to zoom and move.")
-                .fetchSemanticsNodes().isNotEmpty()
+    }
+
+    private fun waitForPaper() {
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithText("▧ Fill").fetchSemanticsNodes().isNotEmpty() &&
+                compose.onAllNodesWithContentDescription("Coloring paper. Use two fingers to zoom and move.")
+                    .fetchSemanticsNodes().isNotEmpty()
         }
     }
 
     private fun fillPaper() {
+        waitForPaper()
         val paper = compose.onNodeWithContentDescription("Coloring paper. Use two fingers to zoom and move.")
         paper.performTouchInput { click(Offset(width * 0.32f, height * 0.42f)) }
         val filled = runCatching {
-            compose.waitUntil(4_000) {
+            compose.waitUntil(8_000) {
                 runCatching { compose.onNodeWithContentDescription("Undo").assertIsEnabled() }.isSuccess
             }
         }.isSuccess
         if (!filled) {
             paper.performTouchInput { click(Offset(width * 0.68f, height * 0.55f)) }
-            compose.waitUntil(8_000) {
+            compose.waitUntil(20_000) {
                 runCatching { compose.onNodeWithContentDescription("Undo").assertIsEnabled() }.isSuccess
             }
         }

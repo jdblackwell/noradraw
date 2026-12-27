@@ -24,8 +24,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -396,22 +401,87 @@ private fun CrayonSwatch(index: Int, active: Int, pick: (Int)->Unit) {
 }
 
 @Composable
+private fun CrayonBoxButton(open: ()->Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Box(Modifier.size(48.dp).clip(shape).clickable(role=Role.Button,onClick=open)
+        .semantics { contentDescription="Crayon box" }
+        .background(Color(0xFFFFF4DC),shape)
+        .border(1.dp,plum.copy(alpha=.35f),shape),
+        contentAlignment=Alignment.Center) {
+        CrayonBoxIcon(Modifier.size(36.dp))
+    }
+}
+
+@Composable
+private fun CrayonBoxIcon(modifier: Modifier=Modifier) {
+    androidx.compose.foundation.Canvas(modifier) {
+        val sx = size.width / 40f
+        val sy = size.height / 40f
+        fun px(v: Float) = v * sx
+        fun py(v: Float) = v * sy
+        data class Stick(val left: Float, val tip: Float, val body: Color, val tipColor: Color)
+        val sticks = listOf(
+            Stick(3.2f, 7.2f, Color(0xFFDB507F), Color(0xFFC43D6A)),
+            Stick(10.0f, 4.4f, Color(0xFFFFCC47), Color(0xFFE0B02A)),
+            Stick(16.8f, 6.0f, Color(0xFF60AA73), Color(0xFF3E8A54)),
+            Stick(23.6f, 3.2f, Color(0xFF62B2EF), Color(0xFF3A8FCB)),
+            Stick(30.4f, 5.2f, Color(0xFF9165CC), Color(0xFF7048B0))
+        )
+        val crayonW = 6.4f
+        for (s in sticks) {
+            val left = px(s.left)
+            val width = px(crayonW)
+            val tipY = py(s.tip)
+            val bodyTop = py(s.tip + 5.4f)
+            val bodyBottom = py(22.5f)
+            val tip = Path().apply {
+                moveTo(left + width / 2f, tipY)
+                lineTo(left + width, bodyTop)
+                lineTo(left, bodyTop)
+                close()
+            }
+            drawPath(tip, s.tipColor)
+            drawRoundRect(s.body, Offset(left, bodyTop - py(0.6f)), Size(width, bodyBottom - bodyTop + py(0.6f)),
+                CornerRadius(px(1.1f), py(1.1f)))
+            drawRoundRect(Color.White.copy(alpha=.55f), Offset(left + px(0.7f), bodyTop + py(1.6f)),
+                Size(width - px(1.4f), py(2.1f)), CornerRadius(px(0.6f), py(0.6f)))
+        }
+        val boxLeft = px(1.6f)
+        val boxTop = py(16.4f)
+        val boxWidth = px(36.8f)
+        val boxHeight = py(21.2f)
+        val boxRadius = CornerRadius(px(3.2f), py(3.2f))
+        drawRoundRect(Color(0xFFE8B45A), Offset(boxLeft, boxTop), Size(boxWidth, boxHeight), boxRadius)
+        drawRoundRect(Color(0xFFF6D48A), Offset(boxLeft + px(1.5f), boxTop + py(3.4f)),
+            Size(boxWidth - px(3f), boxHeight - py(5f)), CornerRadius(px(2.2f), py(2.2f)))
+        drawRoundRect(Color(0xFFD49A3E), Offset(boxLeft, boxTop), Size(boxWidth, py(4.2f)),
+            CornerRadius(px(3.2f), py(3.2f)))
+        val stripeY = boxTop + py(9.2f)
+        val stripeH = py(4.4f)
+        val stripeColors = listOf(Color(0xFFDB507F), Color(0xFFFFCC47), Color(0xFF60AA73), Color(0xFF62B2EF), Color(0xFF9165CC))
+        val stripeW = (boxWidth - px(6f)) / stripeColors.size
+        stripeColors.forEachIndexed { i, c ->
+            drawRect(c, Offset(boxLeft + px(3f) + stripeW * i, stripeY), Size(stripeW + 0.5f, stripeH))
+        }
+        drawRoundRect(plum.copy(alpha=.55f), Offset(boxLeft, boxTop), Size(boxWidth, boxHeight), boxRadius,
+            style=Stroke(width=px(1.15f)))
+    }
+}
+
+@Composable
 private fun QuickTray(color: Int, wide: Boolean, pick: (Int)->Unit, open: ()->Unit) {
     val quick = 0 until quickColorCount
-    val more: @Composable ()->Unit = {
-        OutlinedButton(onClick=open,modifier=Modifier.heightIn(min=48.dp)
-            .semantics { contentDescription="More colors" }) { Text(if (wide) "More colors" else "More") }
-    }
     if (wide) {
         val tray = if (color >= quickColorCount) listOf(color) + quick else quick.toList()
         tray.chunked(4).forEach { row -> Row { row.forEach { CrayonSwatch(it,color,pick) } } }
-        more()
+        Spacer(Modifier.height(4.dp))
+        CrayonBoxButton(open)
     } else Row(verticalAlignment=Alignment.CenterVertically) {
         if (color >= quickColorCount) CrayonSwatch(color,color,pick)
         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
             quick.forEach { CrayonSwatch(it,color,pick) }
         }
-        more()
+        CrayonBoxButton(open)
     }
 }
 

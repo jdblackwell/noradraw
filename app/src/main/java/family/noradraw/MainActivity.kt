@@ -90,6 +90,11 @@ private fun Studio(book: Book,audio: StudioAudio) {
     val id = active
     // Saved pictures of a removed template are not in pages, but drawings still knows their page.
     val page = pages.firstOrNull { it.id == id?.substringBefore("_") } ?: drawings.firstOrNull { it.id == id }?.page
+    // Background music follows the open coloring page's category (saved pictures of removed templates included).
+    // The book, the free-pages browser, and photo import keep the default dreamy synth-pop track.
+    val coloring = importing == null && id != null && page != null
+    val musicTheme = if (coloring) page?.theme else null
+    LaunchedEffect(musicTheme) { audio.setTheme(musicTheme) }
     when {
         importing != null -> key(importing) {
             ImportPage(book,Uri.parse(importing),{ gallery() },{ p ->

@@ -8,7 +8,7 @@ Each phone or tablet keeps its own library. Open a page in **My coloring book** 
 
 Tap **Fill** and a crayon, then tap a shape. **Brush** and **Paint over** use one finger: Brush stays inside the shape you start in, and Paint over can color across the outlines. **Erase** uses the same three tools and paints white. Fine, Medium, and Wide sizes appear for Brush and Paint over.
 
-Pinch with two fingers to zoom (up to 8×) and move the paper. A second finger cancels the stroke in progress so you can navigate without leaving a mark. Each finished edit saves locally. **Undo** and **Redo** cover the six most recent edits in the current coloring session.
+Pinch with two fingers to zoom (up to 8×) and move the paper. A second finger cancels the stroke in progress so you can navigate without leaving a mark. Each finished edit saves locally. **Undo** and **Redo** sit in the coloring screen’s top bar and cover the six most recent edits in the current coloring session. They stay dimmed until there is something to undo or redo.
 
 The quick color tray holds 12 favorite crayons. Tap the colorful crayon box icon to open the full **Crayon Box**: 50 crayons grouped as Reds & Pinks, Oranges & Yellows, Greens, Teals & Blues, Purples, Browns & Skin Tones, and Neutrals & Metallics.
 
@@ -16,7 +16,7 @@ The quick color tray holds 12 favorite crayons. Tap the colorful crayon box icon
 
 Background music follows the coloring page you have open. Dragons, Pop heroes, Animals, Holidays, Ocean, and Space each have their own looping track. Fantasy pages, family imports, the book, the free-pages browser, and photo import play the default dreamy synth-pop track. When the track changes, the current song fades out and the next one fades in. Opening another page in the same category keeps the music going.
 
-Open **Sound** in the book or while coloring to switch **Background music** and **Sound effects** on or off independently. Both start enabled, work offline, and remember your choices on this device. Picking a crayon or finishing a coloring edit plays a soft tap. Music pauses when you leave the app.
+On the coloring screen, tap the speaker to mute or unmute. Hold the speaker to switch **Background music** and **Sound effects** on or off independently. The book screen still opens those sound settings with **Sound**. Both start enabled, work offline, and remember your choices on this device. Picking a crayon or finishing a coloring edit plays a soft tap. Music pauses when you leave the app.
 
 ## Adding pages
 
@@ -62,7 +62,7 @@ gradle :app:lintDebug
 gradle :app:connectedDebugAndroidTest
 ```
 
-The tests cover region fills, clipped brush strokes, Paint over, erase modes, undo/redo, pinch cancellation, independently saved copies, catalog downloads, removing imported templates, the 50-crayon palette, the Crayon Box icon, and per-category music with fade transitions.
+The tests cover region fills, clipped brush strokes, Paint over, erase modes, undo/redo, pinch cancellation, independently saved copies, catalog downloads, removing imported templates, the 50-crayon palette, the Crayon Box icon, per-category music with fade transitions, and the coloring-screen icon top bar.
 
 The GitHub Actions **Verify Android** workflow runs on push, pull request, and manual dispatch. It builds the debug APK and instrumentation tests, lints the app, then runs `connectedDebugAndroidTest` on an API 30 emulator.
 

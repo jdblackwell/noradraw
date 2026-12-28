@@ -56,6 +56,10 @@ internal class StudioAudio(private val context: Context) {
         private set
     var effectsEnabled by mutableStateOf(prefs.getBoolean("effects", true))
         private set
+    var muted by mutableStateOf(prefs.getBoolean("muted", false))
+        private set
+    /** True when music or effects can be heard. The coloring-screen speaker uses this for Sound On vs Sound Off. */
+    val soundOn get() = !muted && (musicEnabled || effectsEnabled)
     private val manager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
@@ -106,15 +110,38 @@ internal class StudioAudio(private val context: Context) {
     fun setMusic(enabled: Boolean) {
         musicEnabled = enabled
         prefs.edit().putBoolean("music", enabled).apply()
-        if (!enabled) stopFadesForInterruption()
+        if (enabled) applyMuted(false) else stopFadesForInterruption()
         update()
     }
 
     fun setEffects(enabled: Boolean) {
         effectsEnabled = enabled
         prefs.edit().putBoolean("effects", enabled).apply()
+        if (enabled) applyMuted(false)
         update()
         if (enabled) tick(1.22f)
+    }
+
+    fun applyMuted(enabled: Boolean) {
+        if (muted == enabled) return
+        muted = enabled
+        prefs.edit().putBoolean("muted", enabled).apply()
+        if (enabled) stopFadesForInterruption()
+        update()
+    }
+
+    /** Tap on the coloring-screen speaker: silence everything, or restore sound. */
+    fun toggleMute() {
+        if (soundOn) applyMuted(true)
+        else {
+            if (!musicEnabled && !effectsEnabled) {
+                musicEnabled = true
+                effectsEnabled = true
+                prefs.edit().putBoolean("music", true).putBoolean("effects", true).apply()
+            }
+            applyMuted(false)
+            update()
+        }
     }
 
     /**
@@ -242,7 +269,7 @@ internal class StudioAudio(private val context: Context) {
 
     private fun update() {
         if (released) return
-        if (!foreground || !musicEnabled) {
+        if (!foreground || !musicEnabled || muted) {
             abandonFocus()
             return
         }
@@ -321,7 +348,7 @@ internal class StudioAudio(private val context: Context) {
     }
 
     fun tick(rate: Float) {
-        if (ready && foreground && effectsEnabled && (!musicEnabled || focused)) {
+        if (ready && foreground && effectsEnabled && !muted && (!musicEnabled || focused)) {
             pool.play(tap, 0.8f, 0.8f, 1, 0, rate)
         }
     }

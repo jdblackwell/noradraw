@@ -23,6 +23,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -30,13 +31,18 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.viewinterop.AndroidView
@@ -48,6 +54,11 @@ import kotlinx.coroutines.withContext
 private val plum = Color(0xff41314e)
 private val paper = Color(0xfffffaf2)
 private val grape = Color(0xff674989)
+private val palePill = Color(0xffefe6f8)
+private val mutedPill = Color(0xffe6e0ea)
+private val topBarTouch = 52.dp
+private val topBarIcon = 28.dp
+private val topBarGroup = 112.dp
 private val themes = linkedMapOf("dragons" to "Dragons", "heroes" to "Pop heroes", "animals" to "Animals", "holidays" to "Holidays", "family" to "Family",
     "space" to "Space", "ocean" to "Ocean", "fantasy" to "Fantasy")
 private const val quickColorCount = 12
@@ -269,6 +280,113 @@ private fun CatalogCard(entry: CatalogEntry,added: Boolean,loading: Boolean,enab
 
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
+private fun ColoringTopBar(
+    title: String,
+    soundOn: Boolean,
+    canUndo: Boolean,
+    canRedo: Boolean,
+    unsaved: Boolean,
+    onBook: () -> Unit,
+    onToggleSound: () -> Unit,
+    onSoundSettings: () -> Unit,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    onRetrySave: () -> Unit
+) {
+    Column(Modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().heightIn(min=topBarTouch)) {
+            Row(
+                Modifier.align(Alignment.CenterStart).width(topBarGroup),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SoftIconButton("Back to book", painterResource(R.drawable.ic_book), palePill, onClick=onBook)
+                SoundPill(soundOn, onToggleSound, onSoundSettings)
+            }
+            Text(
+                title,
+                Modifier.align(Alignment.Center).padding(horizontal=topBarGroup + 4.dp).fillMaxWidth(),
+                fontWeight = FontWeight.Bold,
+                color = plum,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
+            UndoRedoPill(canUndo, canRedo, onUndo, onRedo, Modifier.align(Alignment.CenterEnd).width(topBarGroup))
+        }
+        if (unsaved) TextButton(onClick=onRetrySave, modifier=Modifier.align(Alignment.CenterHorizontally)
+            .semantics { contentDescription="Retry save" }) { Text("Retry save") }
+    }
+}
+
+@Composable
+private fun SoftIconButton(label: String, icon: Painter, background: Color, enabled: Boolean=true, onClick: () -> Unit) {
+    Box(
+        Modifier.size(topBarTouch).clip(RoundedCornerShape(16.dp))
+            .background(background)
+            .clickable(enabled=enabled, role=Role.Button, onClick=onClick)
+            .semantics { contentDescription=label }
+            .alpha(if (enabled) 1f else 0.38f),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(icon, contentDescription=null, modifier=Modifier.size(topBarIcon))
+    }
+}
+
+@Composable
+@OptIn(ExperimentalFoundationApi::class)
+private fun SoundPill(soundOn: Boolean, toggle: () -> Unit, settings: () -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    val label = if (soundOn) "Sound on" else "Sound off"
+    Box(
+        Modifier.size(topBarTouch).clip(CircleShape)
+            .background(if (soundOn) grape else mutedPill)
+            .combinedClickable(
+                role = Role.Button,
+                onClickLabel = if (soundOn) "Mute sound" else "Unmute sound",
+                onLongClickLabel = "Sound settings",
+                onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); settings() },
+                onClick = toggle
+            )
+            .semantics { contentDescription=label },
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            painterResource(if (soundOn) R.drawable.ic_sound_on else R.drawable.ic_sound_off),
+            contentDescription = null,
+            modifier = Modifier.size(topBarIcon),
+            colorFilter = if (soundOn) ColorFilter.tint(Color.White) else null
+        )
+    }
+}
+
+@Composable
+private fun UndoRedoPill(canUndo: Boolean, canRedo: Boolean, undo: () -> Unit, redo: () -> Unit, modifier: Modifier=Modifier) {
+    Row(
+        modifier.height(topBarTouch).clip(RoundedCornerShape(50)).background(palePill),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        TwinIconButton("Undo", painterResource(R.drawable.ic_undo), canUndo, undo)
+        Box(Modifier.width(1.dp).height(28.dp).background(plum.copy(alpha=.18f)))
+        TwinIconButton("Redo", painterResource(R.drawable.ic_redo), canRedo, redo)
+    }
+}
+
+@Composable
+private fun TwinIconButton(label: String, icon: Painter, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.size(topBarTouch).clickable(enabled=enabled, role=Role.Button, onClick=onClick)
+            .semantics { contentDescription=label }
+            .alpha(if (enabled) 1f else 0.38f),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(icon, contentDescription=null, modifier=Modifier.size(topBarIcon))
+    }
+}
+
+@Composable
+@OptIn(ExperimentalFoundationApi::class)
 private fun Tile(book: Book,p: Page,d: Drawing?,modifier: Modifier=Modifier,onLongClick: (()->Unit)?=null,onClick: ()->Unit) {
     var thumbnail by remember(p,d) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(p,d) {
@@ -333,12 +451,19 @@ private fun Editor(book: Book,d: Drawing,audio: StudioAudio,sound: ()->Unit,back
     }
     BackHandler(unsaved) { sheet?.let { save(it); if (!unsaved) back() } }
     Column(Modifier.fillMaxSize().padding(8.dp)) {
-        Row(verticalAlignment=Alignment.CenterVertically) {
-            TextButton(onClick={ if (unsaved) sheet?.let { save(it) }; if (!unsaved) back() }) { Text("‹ Book") }
-            Text(d.page.title,Modifier.weight(1f),fontWeight=FontWeight.Bold,maxLines=2)
-            TextButton(onClick=sound) { Text("Sound") }
-            if (unsaved) TextButton(onClick={sheet?.let { save(it) }}) { Text("Retry save") }
-        }
+        ColoringTopBar(
+            title = d.page.title,
+            soundOn = audio.soundOn,
+            canUndo = canUndo,
+            canRedo = canRedo,
+            unsaved = unsaved,
+            onBook = { if (unsaved) sheet?.let { save(it) }; if (!unsaved) back() },
+            onToggleSound = { audio.toggleMute() },
+            onSoundSettings = sound,
+            onUndo = { sheet?.let { if (it.undo()) save(it) } },
+            onRedo = { sheet?.let { if (it.redo()) save(it) } },
+            onRetrySave = { sheet?.let { save(it) } }
+        )
         val s = sheet
         if (s==null) { Text(if(loadError) "This picture could not be opened." else "Opening picture…"); return@Column }
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -369,14 +494,10 @@ private fun Editor(book: Book,d: Drawing,audio: StudioAudio,sound: ()->Unit,back
                         }
                     }
                     QuickTray(color,wide,::pickColor) { showCrayons = true }
-                    Row {
-                        TextButton(enabled=canUndo,onClick={ if(s.undo()) save(s) }) { Text("↶ Undo") }
-                        TextButton(enabled=canRedo,onClick={ if(s.redo()) save(s) }) { Text("↷ Redo") }
-                    }
                 }
             }
             val canvas: @Composable (Modifier)->Unit = { modifier ->
-                AndroidView(factory={ PaperView(it,s).also { view -> paperView=view } },modifier=modifier.clip(RoundedCornerShape(14.dp)),update={
+                AndroidView(factory={ PaperView(it,s).also { view -> paperView=view } },modifier=modifier.clip(RoundedCornerShape(14.dp)).testTag("coloring-paper"),update={
                     it.tool=activeTool; it.erasing=erasing; it.pigment=Color(crayonPalette[color].argb).toArgb()
                     it.radius=listOf(.007f,.018f,.04f)[size]*minOf(s.w,s.h)
                     it.finished={ save(s); audio.tick(0.88f) }

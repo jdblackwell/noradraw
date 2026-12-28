@@ -4,6 +4,33 @@ A personal offline coloring book for Android 8.0 and newer phones and tablets, i
 
 Each phone or tablet keeps its own library. Open a page in **My coloring book** to start a fresh copy, or open **Continue coloring** or **My pictures** to keep working on a saved one.
 
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center" valign="top" width="25%">
+      <a href="docs/screenshots/book-screen.png"><img src="docs/screenshots/book-screen.png" width="240" alt="NoraDraw book screen with Continue coloring and My coloring book" /></a>
+      <br />
+      <strong>Book screen</strong>
+    </td>
+    <td align="center" valign="top" width="25%">
+      <a href="docs/screenshots/coloring-screen.png"><img src="docs/screenshots/coloring-screen.png" width="240" alt="NoraDraw coloring screen with Fill, Brush, Paint over, and Erase" /></a>
+      <br />
+      <strong>Coloring screen</strong>
+    </td>
+    <td align="center" valign="top" width="25%">
+      <a href="docs/screenshots/crayon-box.png"><img src="docs/screenshots/crayon-box.png" width="240" alt="NoraDraw Crayon Box with 50 crayons grouped by color family" /></a>
+      <br />
+      <strong>Crayon Box</strong>
+    </td>
+    <td align="center" valign="top" width="25%">
+      <a href="docs/screenshots/catalog-screen.png"><img src="docs/screenshots/catalog-screen.png" width="240" alt="NoraDraw Free coloring pages catalog" /></a>
+      <br />
+      <strong>Free coloring pages</strong>
+    </td>
+  </tr>
+</table>
+
 ## Coloring tools and the Crayon Box
 
 Tap **Fill** and a crayon, then tap a shape. **Brush** and **Paint over** use one finger: Brush stays inside the shape you start in, and Paint over can color across the outlines. **Erase** uses the same three tools and paints white. Fine, Medium, and Wide sizes appear for Brush and Paint over.

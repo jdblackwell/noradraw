@@ -125,7 +125,7 @@ private fun Studio(book: Book,audio: StudioAudio) {
             browsing = false
             active = book.newDrawing(p).id
         }
-        else -> Gallery(book,pages,drawings,{ soundSettings=true },{ active = it.id },{ choosing = true },{ revision++ })
+        else -> Gallery(book,pages,drawings,audio,{ soundSettings=true },{ active = it.id },{ choosing = true },{ revision++ })
     }
     if (soundSettings) SoundSettings(audio) { soundSettings=false }
     if (choosing) ModalBottomSheet(onDismissRequest={ choosing=false },containerColor=paper) {
@@ -140,7 +140,7 @@ private fun Studio(book: Book,audio: StudioAudio) {
 }
 
 @Composable
-private fun Gallery(book: Book,pages: List<Page>,drawings: List<Drawing>,sound: ()->Unit,open: (Drawing)->Unit,add: ()->Unit,changed: ()->Unit) {
+private fun Gallery(book: Book,pages: List<Page>,drawings: List<Drawing>,audio: StudioAudio,sound: ()->Unit,open: (Drawing)->Unit,add: ()->Unit,changed: ()->Unit) {
     var filter by rememberSaveable { mutableStateOf("all") }
     // A removed template can take its theme chip (or the last saved picture) away; fall back to All pages.
     if (filter=="saved" && drawings.isEmpty() || filter!="all" && filter!="saved" && pages.none { it.theme==filter }) filter = "all"
@@ -154,9 +154,9 @@ private fun Gallery(book: Book,pages: List<Page>,drawings: List<Drawing>,sound: 
     }
     LazyVerticalGrid(GridCells.Adaptive(150.dp),contentPadding=PaddingValues(16.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         item(span={GridItemSpan(maxLineSpan)}) {
-            Row(verticalAlignment=Alignment.CenterVertically) {
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 Text("NoraDraw",Modifier.weight(1f),fontSize=34.sp,fontWeight=FontWeight.Black,color=plum)
-                TextButton(onClick=sound) { Text("Sound") }
+                SoundPill(audio.soundOn, { audio.toggleMute() }, sound)
                 OutlinedButton(onClick=add) { Text("+ Add a page") }
             }
         }
@@ -283,14 +283,10 @@ private fun CatalogCard(entry: CatalogEntry,added: Boolean,loading: Boolean,enab
 private fun ColoringTopBar(
     title: String,
     soundOn: Boolean,
-    canUndo: Boolean,
-    canRedo: Boolean,
     unsaved: Boolean,
     onBook: () -> Unit,
     onToggleSound: () -> Unit,
     onSoundSettings: () -> Unit,
-    onUndo: () -> Unit,
-    onRedo: () -> Unit,
     onRetrySave: () -> Unit
 ) {
     Column(Modifier.fillMaxWidth()) {
@@ -305,14 +301,14 @@ private fun ColoringTopBar(
             }
             Text(
                 title,
-                Modifier.align(Alignment.Center).padding(horizontal=topBarGroup + 4.dp).fillMaxWidth(),
+                Modifier.align(Alignment.Center).padding(horizontal=topBarGroup + 4.dp).fillMaxWidth().testTag("coloring-title"),
                 fontWeight = FontWeight.Bold,
                 color = plum,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center
             )
-            UndoRedoPill(canUndo, canRedo, onUndo, onRedo, Modifier.align(Alignment.CenterEnd).width(topBarGroup))
+            Spacer(Modifier.align(Alignment.CenterEnd).width(topBarGroup).height(topBarTouch))
         }
         if (unsaved) TextButton(onClick=onRetrySave, modifier=Modifier.align(Alignment.CenterHorizontally)
             .semantics { contentDescription="Retry save" }) { Text("Retry save") }
@@ -454,14 +450,10 @@ private fun Editor(book: Book,d: Drawing,audio: StudioAudio,sound: ()->Unit,back
         ColoringTopBar(
             title = d.page.title,
             soundOn = audio.soundOn,
-            canUndo = canUndo,
-            canRedo = canRedo,
             unsaved = unsaved,
             onBook = { if (unsaved) sheet?.let { save(it) }; if (!unsaved) back() },
             onToggleSound = { audio.toggleMute() },
             onSoundSettings = sound,
-            onUndo = { sheet?.let { if (it.undo()) save(it) } },
-            onRedo = { sheet?.let { if (it.redo()) save(it) } },
             onRetrySave = { sheet?.let { save(it) } }
         )
         val s = sheet
@@ -494,6 +486,15 @@ private fun Editor(book: Book,d: Drawing,audio: StudioAudio,sound: ()->Unit,back
                         }
                     }
                     QuickTray(color,wide,::pickColor) { showCrayons = true }
+                    Spacer(Modifier.height(8.dp))
+                    Box(Modifier.fillMaxWidth(), contentAlignment=Alignment.Center) {
+                        UndoRedoPill(
+                            canUndo, canRedo,
+                            { sheet?.let { if (it.undo()) save(it) } },
+                            { sheet?.let { if (it.redo()) save(it) } },
+                            Modifier.width(topBarGroup).testTag("undo-redo")
+                        )
+                    }
                 }
             }
             val canvas: @Composable (Modifier)->Unit = { modifier ->
@@ -594,10 +595,12 @@ private fun QuickTray(color: Int, wide: Boolean, pick: (Int)->Unit, open: ()->Un
     val quick = 0 until quickColorCount
     if (wide) {
         val tray = if (color >= quickColorCount) listOf(color) + quick else quick.toList()
-        tray.chunked(4).forEach { row -> Row { row.forEach { CrayonSwatch(it,color,pick) } } }
-        Spacer(Modifier.height(4.dp))
-        CrayonBoxButton(open)
-    } else Row(verticalAlignment=Alignment.CenterVertically) {
+        Column(Modifier.testTag("color-swatches")) {
+            tray.chunked(4).forEach { row -> Row { row.forEach { CrayonSwatch(it,color,pick) } } }
+            Spacer(Modifier.height(4.dp))
+            CrayonBoxButton(open)
+        }
+    } else Row(Modifier.testTag("color-swatches"), verticalAlignment=Alignment.CenterVertically) {
         if (color >= quickColorCount) CrayonSwatch(color,color,pick)
         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
             quick.forEach { CrayonSwatch(it,color,pick) }

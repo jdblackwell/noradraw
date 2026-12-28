@@ -58,7 +58,7 @@ internal class StudioAudio(private val context: Context) {
         private set
     var muted by mutableStateOf(prefs.getBoolean("muted", false))
         private set
-    /** True when music or effects can be heard. The coloring-screen speaker uses this for Sound On vs Sound Off. */
+    /** True when music or effects can be heard. The book and coloring speakers use this for Sound On vs Sound Off. */
     val soundOn get() = !muted && (musicEnabled || effectsEnabled)
     private val manager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
@@ -130,7 +130,7 @@ internal class StudioAudio(private val context: Context) {
         update()
     }
 
-    /** Tap on the coloring-screen speaker: silence everything, or restore sound. */
+    /** Tap on the book or coloring speaker: silence everything, or restore sound. */
     fun toggleMute() {
         if (soundOn) applyMuted(true)
         else {

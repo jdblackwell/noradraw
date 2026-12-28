@@ -123,6 +123,7 @@ class TopBarUiTest {
 
     @Test fun coloringTopBarUsesIconsAndCentersTheTitle() {
         openColoringPage()
+        waitForPaper()
         compose.onNodeWithText("‹ Book").assertDoesNotExist()
         compose.onNodeWithText("Sound").assertDoesNotExist()
         compose.onNodeWithText("↶ Undo").assertDoesNotExist()
